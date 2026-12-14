@@ -45,6 +45,10 @@ REXDR becomes a continuous control assurance platform: detections, response and 
 - The integrations delivery log shows only the caller's organisation.
 - The gateway self-assessment (which names administrators without MFA) is limited to administrators, GRC leads and auditors.
 
+### Changed (first CI run on GitHub, 2026-12-14)
+- React Router 7.18.7, for advisories published against React Router 6 (open redirect, ReDoS).
+- CI scans for secrets with the gitleaks CLI and `.gitleaks.toml`, since the gitleaks action needs a paid licence for organisation repositories; the Python job installs `uvicorn`, which the setup and sample-world tests need.
+
 ### Fixed (code review, 2026-12-14)
 - Windows collectors sign in with NTLM (encrypted over HTTP) instead of Basic authentication, which Windows refuses for domain accounts.
 - A domain account typed as `DOMAIN\name` now works for directory reads, the "disable account" response action and the setup wizard's test.

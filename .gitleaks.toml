@@ -1,0 +1,20 @@
+# REXDR - Secret scanning rules
+# Author  : Rayyan Umair
+# Date    : 2026-12-14
+# Purpose : gitleaks' default rules, minus places that hold only made-up
+#           values on purpose: test fixtures, the .env template, the demo
+#           workspace and the browser tests. Real secrets never belong there
+#           either; reviewers check those paths by eye.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fixtures, templates and demo data with fake credentials"
+paths = [
+  '''^tests/''',
+  '''^frontend/e2e/''',
+  '''^frontend/src/lib/demo[^/]*\.(js|json)$''',
+  '''\.example$''',
+  '''^config/validation/signing_public\.pem$''',
+]

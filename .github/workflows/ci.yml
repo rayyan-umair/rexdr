@@ -9,7 +9,9 @@
 #           against its fixtures, validation safety gates), dependency
 #           vulnerability scans, secret scanning, an SBOM, and a production
 #           frontend build. A failing Sigma fixture blocks the merge.
-# Updated : 2026-12-14 - A Go job formats, vets and builds both WinRM collectors.
+# Updated : 2026-12-14 - A Go job formats, vets and builds both WinRM collectors;
+#           gitleaks runs as its free CLI (the action needs a licence for
+#           organisation repositories); uvicorn added to the Python install.
 # Updated : 2026-12-09 - Three more jobs, so a broken build, a broken chart
 #           or a broken console is caught here and not on someone's server:
 #             helm   - lint, render with kubeconform schema checks, and a
@@ -43,7 +45,7 @@ jobs:
       - name: Install
         run: |
           pip install -e core-shared
-          pip install pytest ruff pip-audit reportlab sqlglot python-multipart pywinrm boto3 ldap3 websockets
+          pip install pytest ruff pip-audit reportlab sqlglot python-multipart pywinrm boto3 ldap3 websockets uvicorn
       - name: Lint
         run: ruff check engines core-shared scripts tests
       - name: Tests (including Sigma rule fixtures)
@@ -86,9 +88,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
-      - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
-        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+      - name: Secret scan (gitleaks CLI; the action needs a paid licence for organisations)
+        run: |
+          v=8.21.2
+          base=https://github.com/gitleaks/gitleaks/releases/download/v$v
+          curl -sSfLO "$base/gitleaks_${v}_linux_x64.tar.gz"
+          curl -sSfL "$base/gitleaks_${v}_checksums.txt" | grep "gitleaks_${v}_linux_x64.tar.gz" | sha256sum -c -
+          tar xzf "gitleaks_${v}_linux_x64.tar.gz" gitleaks
+          ./gitleaks git --config .gitleaks.toml --redact --no-banner --verbose .
       - name: SBOM (CycloneDX)
         uses: anchore/sbom-action@v0
         with: {path: ., format: cyclonedx-json, artifact-name: rexdr-sbom.cdx.json}
