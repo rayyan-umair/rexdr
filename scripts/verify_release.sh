@@ -15,7 +15,7 @@
 #           another name verifies against its own release workflow.
 #
 # Usage   : scripts/verify_release.sh 2.0.0 [owner] [repository]
-#           owner      GitHub user or organisation (default rexdr-security)
+#           owner      GitHub user or organisation (default rayyan-umair)
 #           repository repository name (default rexdr)
 # =============================================================================
 
@@ -23,7 +23,7 @@ set -euo pipefail
 
 VERSION="${1:?usage: verify_release.sh <version> [owner] [repository]}"
 VERSION="${VERSION#v}"
-OWNER="${2:-rexdr-security}"
+OWNER="${2:-rayyan-umair}"
 REPO="${3:-rexdr}"
 REGISTRY_OWNER="$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')"   # registry paths are lower case
 IDENTITY="https://github.com/${OWNER}/${REPO}/.github/workflows/release.yml@refs/tags/v${VERSION}"

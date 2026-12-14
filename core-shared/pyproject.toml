@@ -9,7 +9,7 @@
 # Purpose : Builds the rexdr_core wheel that every engine image installs
 #           from rexdr-base, so all services share one copy of the core.
 # Contact : rayyanxumair@gmail.com
-# GitHub  : github.com/rexdr-security/rexdr
+# GitHub  : github.com/rayyan-umair/rexdr
 #
 # --- Part of the REXDR platform. ---
 # =============================================================================
@@ -40,7 +40,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/rexdr-security/rexdr"
+Homepage = "https://github.com/rayyan-umair/rexdr"
 
 [tool.setuptools.packages.find]
 where = ["."]

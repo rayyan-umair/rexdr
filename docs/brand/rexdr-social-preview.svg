@@ -13,5 +13,5 @@
   <text x="376" y="374" font-family="Onest" font-weight="400" font-size="29" fill="#AAB3BF">Detection, response and evidence an auditor can verify.</text>
   <text x="376" y="416" font-family="Onest" font-weight="400" font-size="23" fill="#78828F">Continuous control assurance for ISO 27001 and NIST CSF 2.0</text>
   <line x1="96" y1="540" x2="1184" y2="540" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2"/>
-  <text x="96" y="584" font-family="Geist Mono" font-size="22" fill="#78828F">github.com/rexdr-security</text>
+  <text x="96" y="584" font-family="Geist Mono" font-size="22" fill="#78828F">github.com/rayyan-umair/rexdr</text>
 </svg>

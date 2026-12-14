@@ -54,7 +54,7 @@ def _metadata(title: str, organisation: str, version: str) -> dict[str, Any]:
         "version": version,
         "oscal-version": OSCAL_VERSION,
         "parties": [{"uuid": _uuid("party", organisation), "type": "organization", "name": organisation}],
-        "props": [{"name": "generator", "ns": "https://github.com/rexdr-security/rexdr", "value": "REXDR v2"}],
+        "props": [{"name": "generator", "ns": "https://github.com/rayyan-umair/rexdr", "value": "REXDR v2"}],
     }
 
 
@@ -74,7 +74,7 @@ def assessment_results(framework_id: str, posture: dict, catalog: Catalog, organ
                 "methods": ["EXAMINE"] if t.get("kind") == "attestation" else ["TEST"],
                 "types": ["control-objective"],
                 "collected": t.get("finished_at") or t.get("valid_until") or posture["as_of"],
-                "props": [{"name": "result", "ns": "https://github.com/rexdr-security/rexdr", "value": t["state"]}],
+                "props": [{"name": "result", "ns": "https://github.com/rayyan-umair/rexdr", "value": t["state"]}],
             }
             if t.get("evidence_id"):
                 observation["relevant-evidence"] = [{"href": f"{vault_base}{t['evidence_id']}",
@@ -122,9 +122,9 @@ def poam(risks: list[dict], organisation: str, version: str) -> dict[str, Any]:
         if r.get("status") == "closed":
             continue
         results = r.get("fair_results") or {}
-        props = [{"name": "treatment", "ns": "https://github.com/rexdr-security/rexdr", "value": r["treatment"]}]
+        props = [{"name": "treatment", "ns": "https://github.com/rayyan-umair/rexdr", "value": r["treatment"]}]
         if results:
-            props += [{"name": f"ale-{k}", "ns": "https://github.com/rexdr-security/rexdr", "value": str(results.get(k))}
+            props += [{"name": f"ale-{k}", "ns": "https://github.com/rayyan-umair/rexdr", "value": str(results.get(k))}
                       for k in ("p10", "p50", "p90")]
         items.append({
             "uuid": _uuid("poam", r["risk_id"]),

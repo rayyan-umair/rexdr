@@ -45,6 +45,9 @@ REXDR becomes a continuous control assurance platform: detections, response and 
 - The integrations delivery log shows only the caller's organisation.
 - The gateway self-assessment (which names administrators without MFA) is limited to administrators, GRC leads and auditors.
 
+### Changed (repository home, 2026-12-14)
+- The repository lives at `github.com/rayyan-umair/rexdr`; release images publish to `ghcr.io/rayyan-umair/`.
+
 ### Changed (first CI run on GitHub, 2026-12-14)
 - The identity engine's directory snapshot runs off its event loop, and every LDAP connection times out (10 s to connect, 30 s for an answer). An unreachable domain controller used to freeze the whole engine and fail its health check, which is what stopped the first CI stack run.
 - Domain controllers are chosen by the role the setup wizard records, not only by "DC" in the server name.
@@ -60,5 +63,5 @@ REXDR becomes a continuous control assurance platform: detections, response and 
 ### Fixed
 - Defects inherited from v1, each pinned by a test in `tests/test_v1_regressions.py`.
 
-[Unreleased]: https://github.com/rexdr-security/rexdr/compare/v2.0.0...HEAD
-[2.0.0]: https://github.com/rexdr-security/rexdr/releases/tag/v2.0.0
+[Unreleased]: https://github.com/rayyan-umair/rexdr/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/rayyan-umair/rexdr/releases/tag/v2.0.0

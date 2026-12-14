@@ -9,7 +9,7 @@
   Purpose : Docker Compose and Helm installation, upgrading from v1,
             backups, and day-two operations.
   Contact : rayyanxumair@gmail.com
-  GitHub  : github.com/rexdr-security/rexdr
+  GitHub  : github.com/rayyan-umair/rexdr
 
   --- Part of the REXDR v2 platform. ---
 -->
@@ -21,7 +21,7 @@
 **Host:** a Linux host with Docker Engine 24 or later and Compose v2. 4 vCPU and 8 GB RAM is a sensible starting point for a few hundred endpoints. If you capture packets, give the host a network interface on a SPAN or mirror port.
 
 ```bash
-git clone https://github.com/rexdr-security/rexdr.git && cd rexdr
+git clone https://github.com/rayyan-umair/rexdr.git && cd rexdr
 python3 -m pip install cryptography        # needed by the secrets script only
 python3 scripts/generate_secrets.py        # .env secrets + nginx/certs/ self-signed cert
 

@@ -17,4 +17,4 @@ This Software is provided "as is" without warranty of any kind, express or impli
 CONTACT
 Rayyan Umair
 rayyanxumair@gmail.com
-github.com/rexdr-security/rexdr
+github.com/rayyan-umair/rexdr

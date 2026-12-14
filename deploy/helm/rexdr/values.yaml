@@ -16,7 +16,7 @@
 # =============================================================================
 
 global:
-  imageRegistry: ghcr.io/rexdr-security
+  imageRegistry: ghcr.io/rayyan-umair
   imageTag: "2.0.0"
   imagePullPolicy: IfNotPresent
   environment: production

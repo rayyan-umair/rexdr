@@ -4,16 +4,16 @@
 #
 # Author  : Rayyan Umair
 # Date    : 2026-12-13
-# Updated : 2026-12-14 - Owned by the rexdr-security organisation's teams.
-# Purpose : Who must review a change, by path. With branch protection's
-#           "Require review from Code Owners", a pull request touching these
-#           paths cannot merge without an approval from the named team.
-#           Security-critical paths also need the security team.
+# Updated : 2026-12-14 - Back on the personal account: one owner for now.
+# Purpose : Who must review a change, by path. With a ruleset's "Require
+#           review from Code Owners", a pull request touching these paths
+#           cannot merge without the owner's approval. Add collaborators
+#           here by username (@name) as they join.
 # =============================================================================
-*                               @rexdr-security/maintainers
-/engines/vault/                 @rexdr-security/maintainers @rexdr-security/security
-/engines/gateway/               @rexdr-security/maintainers @rexdr-security/security
-/core-shared/rexdr_core/security.py @rexdr-security/maintainers @rexdr-security/security
-/nginx/                         @rexdr-security/maintainers @rexdr-security/security
-/.github/                       @rexdr-security/maintainers
-/deploy/                        @rexdr-security/maintainers
+*                                   @rayyan-umair
+/engines/vault/                     @rayyan-umair
+/engines/gateway/                   @rayyan-umair
+/core-shared/rexdr_core/security.py @rayyan-umair
+/nginx/                             @rayyan-umair
+/.github/                           @rayyan-umair
+/deploy/                            @rayyan-umair

@@ -8,7 +8,7 @@
   Updated : 2026-12-14 - The REXDR mark at the top (docs/brand).
   Updated : 2026-12-13 - The setup wizard; AI providers; 19 release images.
   Contact : rayyanxumair@gmail.com
-  GitHub  : github.com/rexdr-security/rexdr
+  GitHub  : github.com/rayyan-umair/rexdr
 
   --- Part of the REXDR v2 platform. ---
 -->
@@ -183,4 +183,4 @@ Proprietary. © 2026 Rayyan Umair. All rights reserved. See [LICENSE.md](LICENSE
 
 Framework content keeps its own licence. NIST material is public domain. ISO 27001 Annex A titles are paraphrased; buy the standard for the normative text. CIS Controls ship disabled until you supply licensed content. See [docs/assurance.md](docs/assurance.md#licensing).
 
-*Rayyan Umair · rayyanxumair@gmail.com · github.com/rexdr-security/rexdr*
+*Rayyan Umair · rayyanxumair@gmail.com · github.com/rayyan-umair/rexdr*

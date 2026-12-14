@@ -12,7 +12,7 @@ Purpose : Defines the canonical identity of the REXDR platform.
           Nothing in this file changes at runtime. It is read-only
           platform-wide truth.
 Contact : rayyanxumair@gmail.com
-GitHub  : github.com/rexdr-security/rexdr
+GitHub  : github.com/rayyan-umair/rexdr
 
 "The foundation everything else is built on."
 
@@ -32,7 +32,7 @@ METADATA = {
     "version": VERSION,
     "author": "Rayyan Umair",
     "contact": "rayyanxumair@gmail.com",
-    "github": "github.com/rexdr-security/rexdr",
+    "github": "github.com/rayyan-umair/rexdr",
     "license": "Proprietary - All Rights Reserved",
     "edition": "Continuous Control Assurance",
     "description": (
