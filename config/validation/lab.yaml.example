@@ -1,0 +1,24 @@
+# =============================================================================
+# REXDR v2 - Detection Validation
+# lab.yaml.example - The isolated lab the validation runner may touch
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Copy to config/validation/lab.yaml. The runner resolves every
+#           step's target ROLE here and refuses any address outside
+#           allowed_cidrs. Never list production hosts. Build the lab from
+#           scripts/lab/ (one DC, a client, a server, a Linux sink).
+# =============================================================================
+
+lab:
+  name: REXDR validation lab
+  allowed_cidrs:
+    - 10.99.0.0/24
+  hosts:
+    dc:           {address: 10.99.0.10, os: windows}
+    resolver:     {address: 10.99.0.10}
+    client:       {address: 10.99.0.20, os: windows}
+    server:       {address: 10.99.0.21, os: windows}
+    sink:         {address: 10.99.0.40, http_port: 8080}
+    known_bad:    {address: 10.99.0.66, http_port: 8080}   # also listed in network_flow validation intel
+    vuln_fixture: {address: 10.99.0.50}                    # serves a deliberately outdated banner only

@@ -1,0 +1,23 @@
+# REXDR - Feature request form
+# Author  : Rayyan Umair
+# Purpose : Starts from the problem, so the request can be weighed against
+#           what REXDR already does.
+name: Feature request
+description: Something REXDR should do that it does not.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: Who runs into it, and what they do today instead.
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would solve it
+  - type: input
+    id: control
+    attributes:
+      label: Related control or framework, if any
+      placeholder: ISO27001:A.8.9

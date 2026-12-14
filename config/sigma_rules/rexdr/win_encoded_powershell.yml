@@ -1,0 +1,39 @@
+# =============================================================================
+# rexdr - Detection Content
+# win_encoded_powershell.yml - Sigma rule
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : PowerShell started with an encoded command, with any dash style.
+# Contact : rayyanxumair@gmail.com
+# GitHub  : github.com/rayyan-umair/rexdr
+#
+# --- Part of the REXDR v2 platform. ---
+# =============================================================================
+title: Encoded PowerShell Command Line
+id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7706
+status: stable
+description: Process creation (4688) of PowerShell with -EncodedCommand or its abbreviations.
+author: Rayyan Umair
+date: 2026-12-08
+tags:
+  - attack.execution
+  - attack.t1059.001
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  process:
+    event_code: '4688'
+    message|contains:
+      - 'powershell'
+      - 'pwsh'
+  encoded:
+    message|windash|contains:
+      - ' -enc '
+      - ' -encodedcommand '
+      - ' -ec '
+  condition: process and encoded
+falsepositives:
+  - Some management agents use encoded commands; tune with an exception per agent
+level: medium

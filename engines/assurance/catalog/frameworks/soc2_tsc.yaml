@@ -1,0 +1,72 @@
+# =============================================================================
+# REXDR v2 - Control Library
+# soc2_tsc.yaml - SOC 2 Trust Services Criteria (Security, Availability,
+#                 Confidentiality)
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Criterion identifiers with original summaries. AICPA criteria
+#           text is not reproduced. Points of focus are left to the
+#           customer's auditor; REXDR supplies evidence per criterion.
+# =============================================================================
+
+framework:
+  id: SOC2
+  name: SOC 2 Trust Services Criteria
+  version: "2017 (rev. 2022)"
+  publisher: AICPA
+  licence: Identifiers and original summaries only
+  default_enabled: false
+
+groups:
+  CC1: Control environment
+  CC2: Communication and information
+  CC3: Risk assessment
+  CC4: Monitoring activities
+  CC5: Control activities
+  CC6: Logical and physical access
+  CC7: System operations
+  CC8: Change management
+  CC9: Risk mitigation
+  A1: Availability
+  C1: Confidentiality
+
+controls:
+  - [CC1.1, Commitment to integrity and ethics is shown]
+  - [CC1.2, The board exercises independent oversight]
+  - [CC1.3, "Structures, reporting lines and authorities are set"]
+  - [CC1.4, Competent people are attracted and retained]
+  - [CC1.5, People are held accountable for control duties]
+  - [CC2.1, Quality information supports internal control]
+  - [CC2.2, Control information is communicated internally]
+  - [CC2.3, Relevant matters are communicated externally]
+  - [CC3.1, Objectives are clear enough to assess risk]
+  - [CC3.2, Risks to objectives are identified and analysed]
+  - [CC3.3, Fraud risk is considered]
+  - [CC3.4, Significant changes are identified and assessed]
+  - [CC4.1, Controls are evaluated on an ongoing basis]
+  - [CC4.2, Control deficiencies are communicated and corrected]
+  - [CC5.1, Control activities mitigate risk]
+  - [CC5.2, General controls over technology are selected]
+  - [CC5.3, Policies and procedures put controls into practice]
+  - [CC6.1, Logical access security is implemented]
+  - [CC6.2, Users are registered and authorised before access]
+  - [CC6.3, Access is changed and removed based on role]
+  - [CC6.4, Physical access is restricted]
+  - [CC6.5, Assets are disposed of securely]
+  - [CC6.6, Threats from outside the boundary are blocked]
+  - [CC6.7, Data movement is restricted and protected]
+  - [CC6.8, Unauthorised or malicious software is prevented or detected]
+  - [CC7.1, Configuration changes and new vulnerabilities are detected]
+  - [CC7.2, Anomalies indicating malicious acts are monitored]
+  - [CC7.3, Security events are evaluated to identify incidents]
+  - [CC7.4, Incidents are responded to under a defined programme]
+  - [CC7.5, Recovery from incidents is carried out]
+  - [CC8.1, Changes are authorised and controlled]
+  - [CC9.1, Business disruption risk is mitigated]
+  - [CC9.2, Vendor and partner risk is managed]
+  - [A1.1, Capacity is monitored and managed]
+  - [A1.2, Environmental protections and backups support availability]
+  - [A1.3, Recovery plans are tested]
+  - [C1.1, Confidential information is identified and protected]
+  - [C1.2, Confidential information is disposed of securely]

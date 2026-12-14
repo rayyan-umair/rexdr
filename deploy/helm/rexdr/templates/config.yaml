@@ -1,0 +1,31 @@
+{{- /*
+REXDR v2 - Helm chart
+config.yaml - The /config directory every service reads
+
+Author  : Rayyan Umair
+Date    : 2026-12-09
+Purpose : Compose bind-mounts ./config at /config; on Kubernetes the same
+          tree comes from this ConfigMap. It carries the shipped defaults
+          (Sigma rules and their fixtures, response playbooks, validation
+          test definitions - read from the repository's config/ through
+          files/config) plus the site's own files from values:
+          config.targets, config.zones, config.tenants and
+          config.validationLab (each the full YAML text of that file; leave
+          empty to omit it). Keys cannot hold "/", so each file is stored
+          under a flattened key and mapped back to its path by the volume
+          in "rexdr.configVolume".
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rexdr-config
+  labels: {app.kubernetes.io/part-of: rexdr}
+data:
+  {{- range $path, $_ := .Files.Glob "files/config/**" }}
+  {{- if not (hasSuffix ".example" $path) }}
+  {{ include "rexdr.configKey" (trimPrefix "files/config/" $path) }}: {{ $.Files.Get $path | quote }}
+  {{- end }}
+  {{- end }}
+  {{- range $file, $text := include "rexdr.siteConfig" . | fromYaml }}
+  {{ include "rexdr.configKey" $file }}: {{ $text | quote }}
+  {{- end }}

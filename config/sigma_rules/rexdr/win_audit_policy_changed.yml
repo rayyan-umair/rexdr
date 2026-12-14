@@ -1,0 +1,36 @@
+# =============================================================================
+# rexdr - Detection Content
+# win_audit_policy_changed.yml - Sigma rule
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : System audit policy changed or success/failure auditing removed.
+# Contact : rayyanxumair@gmail.com
+# GitHub  : github.com/rayyan-umair/rexdr
+#
+# --- Part of the REXDR v2 platform. ---
+# =============================================================================
+title: Audit Policy Changed
+id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7705
+status: stable
+description: Detects event 4719 where auditing is removed, which blinds every downstream control test.
+author: Rayyan Umair
+date: 2026-12-08
+tags:
+  - attack.defense-evasion
+  - attack.t1562.002
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    event_code: '4719'
+  removed:
+    message|contains|all:
+      - 'Success removed'
+  removed_failure:
+    message|contains: 'Failure removed'
+  condition: selection and (removed or removed_failure)
+falsepositives:
+  - Approved hardening changes made through group policy
+level: high

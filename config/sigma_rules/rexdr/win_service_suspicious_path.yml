@@ -1,0 +1,44 @@
+# =============================================================================
+# rexdr - Detection Content
+# win_service_suspicious_path.yml - Sigma rule
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : A service installed from a user-writable path or launching a script host.
+# Contact : rayyanxumair@gmail.com
+# GitHub  : github.com/rayyan-umair/rexdr
+#
+# --- Part of the REXDR v2 platform. ---
+# =============================================================================
+title: Service Installed From Suspicious Location
+id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7702
+status: stable
+description: Service installation whose image path points at a temp folder, a user profile or a script interpreter.
+author: Rayyan Umair
+date: 2026-12-08
+tags:
+  - attack.persistence
+  - attack.t1543.003
+logsource:
+  product: windows
+  service: system
+detection:
+  install:
+    event_code:
+      - '7045'
+      - '4697'
+  suspicious_path:
+    message|contains:
+      - '\AppData\'
+      - '\Temp\'
+      - '\Users\Public\'
+      - 'powershell'
+      - 'cmd.exe /c'
+      - 'mshta'
+      - 'rundll32'
+  trusted:
+    message|contains: '\Program Files\'
+  condition: install and suspicious_path and not trusted
+falsepositives:
+  - Software installers that briefly stage services in temp folders
+level: high

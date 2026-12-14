@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <defs>
+    <radialGradient id="bg" cx="22%" cy="18%" r="110%">
+      <stop offset="0" stop-color="#262D36"/>
+      <stop offset="0.55" stop-color="#11151A"/>
+      <stop offset="1" stop-color="#0A0C0F"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <path transform="translate(96 168) scale(0.6)" fill="none" stroke="#F1F4F8" stroke-width="50" stroke-linecap="round"
+        stroke-linejoin="round" d="M168 376 V132 H262 A70 70 0 0 1 262 272 H168 M236 272 L288 332 L374 212"/>
+  <text x="372" y="318" font-family="Onest" font-weight="600" font-size="112" letter-spacing="-3" fill="#F1F4F8">REXDR</text>
+  <text x="376" y="374" font-family="Onest" font-weight="400" font-size="29" fill="#AAB3BF">Detection, response and evidence an auditor can verify.</text>
+  <text x="376" y="416" font-family="Onest" font-weight="400" font-size="23" fill="#78828F">Continuous control assurance for ISO 27001 and NIST CSF 2.0</text>
+  <line x1="96" y1="540" x2="1184" y2="540" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2"/>
+  <text x="96" y="584" font-family="Geist Mono" font-size="22" fill="#78828F">github.com/rexdr-security</text>
+</svg>

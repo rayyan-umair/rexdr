@@ -1,0 +1,76 @@
+# =============================================================================
+# REXDR v2 - Control Library
+# nist_800_53_core.yaml - NIST SP 800-53 Rev. 5 (controls REXDR evidences)
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : The 800-53 base controls REXDR can produce evidence for today,
+#           with original summaries. The full catalog (1,000+ controls and
+#           enhancements) can be imported from NIST's OSCAL JSON with
+#           `python scripts/import_oscal_catalog.py`.
+# =============================================================================
+
+framework:
+  id: NIST80053
+  name: NIST SP 800-53
+  version: "Rev. 5 (core subset)"
+  publisher: National Institute of Standards and Technology
+  licence: US Government work - free to reuse
+  default_enabled: false
+
+groups:
+  AC: Access control
+  AT: Awareness and training
+  AU: Audit and accountability
+  CA: Assessment, authorisation and monitoring
+  CM: Configuration management
+  CP: Contingency planning
+  IA: Identification and authentication
+  IR: Incident response
+  PM: Programme management
+  PS: Personnel security
+  RA: Risk assessment
+  SA: System and services acquisition
+  SC: System and communications protection
+  SI: System and information integrity
+  SR: Supply chain risk management
+
+controls:
+  - [AC-2, Accounts are managed through their lifecycle]
+  - [AC-3, Access is enforced according to policy]
+  - [AC-5, Duties are separated]
+  - [AC-6, Least privilege is applied]
+  - [AC-7, Unsuccessful logon attempts are limited]
+  - [AC-17, Remote access is controlled]
+  - [AT-2, Awareness training is delivered]
+  - [AU-2, Auditable events are defined]
+  - [AU-3, Audit records contain the needed content]
+  - [AU-6, Audit records are reviewed and analysed]
+  - [AU-9, Audit information is protected]
+  - [AU-12, Audit records are generated]
+  - [CA-2, Controls are assessed]
+  - [CA-7, Controls are continuously monitored]
+  - [CA-8, Penetration testing is performed]
+  - [CM-2, A baseline configuration is maintained]
+  - [CM-3, Configuration changes are controlled]
+  - [CM-7, Only essential functionality is enabled]
+  - [CM-8, A system component inventory is maintained]
+  - [CP-9, System backups are taken and protected]
+  - [IA-2, Organisational users are identified and authenticated]
+  - [IA-5, Authenticators are managed]
+  - [IR-4, Incidents are handled]
+  - [IR-5, Incidents are monitored and tracked]
+  - [IR-6, Incidents are reported]
+  - [IR-8, An incident response plan is maintained]
+  - [PM-16, A threat awareness programme exists]
+  - [PS-3, Personnel are screened]
+  - [RA-3, Risk is assessed]
+  - [RA-5, Vulnerabilities are monitored and scanned]
+  - [RA-7, Risk responses are chosen and applied]
+  - [SA-11, Developers test and evaluate security]
+  - [SC-7, Boundaries are protected]
+  - [SI-2, Flaws are remediated]
+  - [SI-3, Malicious code is detected and blocked]
+  - [SI-4, Systems are monitored]
+  - [SI-5, Security alerts and advisories are acted on]
+  - [SR-3, Supply chain controls and processes are applied]

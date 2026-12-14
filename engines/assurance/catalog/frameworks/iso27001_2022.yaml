@@ -1,0 +1,122 @@
+# =============================================================================
+# REXDR v2 - Control Library
+# iso27001_2022.yaml - ISO/IEC 27001:2022 Annex A (all 93 controls)
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Annex A control identifiers with short names written for REXDR.
+#           The ISO standard text is copyrighted and is NOT reproduced here:
+#           only identifiers and original summary wording ship with the
+#           product. Customers who hold a licensed copy of the standard can
+#           read the requirement text alongside REXDR's evidence.
+# =============================================================================
+
+framework:
+  id: ISO27001
+  name: ISO/IEC 27001 Annex A
+  version: "2022"
+  publisher: ISO/IEC
+  licence: Identifiers and original summaries only - standard text not included
+  default_enabled: true
+  soa: true            # supports an auto-generated Statement of Applicability
+
+groups:
+  "A.5": Organisational controls
+  "A.6": People controls
+  "A.7": Physical controls
+  "A.8": Technological controls
+
+controls:
+  - [A.5.1, Information security policies are defined and approved]
+  - [A.5.2, Security roles and responsibilities are assigned]
+  - [A.5.3, Conflicting duties are separated]
+  - [A.5.4, Management requires staff to apply security]
+  - [A.5.5, Contact with relevant authorities is maintained]
+  - [A.5.6, Contact with specialist security groups is maintained]
+  - [A.5.7, Threat intelligence is gathered and analysed]
+  - [A.5.8, Security is part of project management]
+  - [A.5.9, Information and associated assets are inventoried]
+  - [A.5.10, Acceptable use of information and assets is defined]
+  - [A.5.11, Assets are returned when roles end]
+  - [A.5.12, Information is classified]
+  - [A.5.13, Information is labelled]
+  - [A.5.14, Information transfer is protected]
+  - [A.5.15, Access control rules are defined and applied]
+  - [A.5.16, Identities are managed through their lifecycle]
+  - [A.5.17, Authentication information is managed]
+  - [A.5.18, "Access rights are granted, reviewed and removed"]
+  - [A.5.19, Security risks in supplier relationships are managed]
+  - [A.5.20, Supplier agreements address security]
+  - [A.5.21, ICT supply chain security is managed]
+  - [A.5.22, Supplier services are monitored and reviewed]
+  - [A.5.23, Cloud service use is secured]
+  - [A.5.24, Incident management is planned and prepared]
+  - [A.5.25, Security events are assessed and classified]
+  - [A.5.26, Incidents are responded to according to procedure]
+  - [A.5.27, Lessons are learned from incidents]
+  - [A.5.28, Evidence is collected and preserved]
+  - [A.5.29, Security is maintained during disruption]
+  - [A.5.30, ICT readiness supports business continuity]
+  - [A.5.31, "Legal, regulatory and contractual requirements are identified"]
+  - [A.5.32, Intellectual property rights are protected]
+  - [A.5.33, Records are protected]
+  - [A.5.34, Privacy and personal data are protected]
+  - [A.5.35, Information security is independently reviewed]
+  - [A.5.36, Compliance with security policies is checked]
+  - [A.5.37, Operating procedures are documented]
+  - [A.6.1, Candidates are screened]
+  - [A.6.2, Employment terms state security duties]
+  - [A.6.3, Staff receive security awareness and training]
+  - [A.6.4, A disciplinary process exists for violations]
+  - [A.6.5, Duties continue after leaving or changing role]
+  - [A.6.6, Confidentiality agreements are in place]
+  - [A.6.7, Remote working is secured]
+  - [A.6.8, Staff can report security events]
+  - [A.7.1, Physical security perimeters are defined]
+  - [A.7.2, Physical entry is controlled]
+  - [A.7.3, "Offices, rooms and facilities are secured"]
+  - [A.7.4, Premises are monitored for physical intrusion]
+  - [A.7.5, Physical and environmental threats are mitigated]
+  - [A.7.6, Work in secure areas follows rules]
+  - [A.7.7, Desks and screens are kept clear]
+  - [A.7.8, Equipment is sited and protected]
+  - [A.7.9, Assets off-premises are protected]
+  - [A.7.10, Storage media are managed]
+  - [A.7.11, Supporting utilities are protected]
+  - [A.7.12, Cabling is protected]
+  - [A.7.13, Equipment is maintained]
+  - [A.7.14, Equipment is disposed of or reused securely]
+  - [A.8.1, User endpoint devices are protected]
+  - [A.8.2, Privileged access rights are restricted and managed]
+  - [A.8.3, Access to information is restricted]
+  - [A.8.4, Access to source code is controlled]
+  - [A.8.5, Authentication is secure]
+  - [A.8.6, Capacity is managed]
+  - [A.8.7, Malware protection is in place]
+  - [A.8.8, Technical vulnerabilities are managed]
+  - [A.8.9, Configurations are managed]
+  - [A.8.10, Information is deleted when no longer needed]
+  - [A.8.11, Data is masked where required]
+  - [A.8.12, Data leakage is prevented]
+  - [A.8.13, Information is backed up]
+  - [A.8.14, Processing facilities are redundant]
+  - [A.8.15, Activities are logged]
+  - [A.8.16, Networks and systems are monitored for anomalies]
+  - [A.8.17, Clocks are synchronised]
+  - [A.8.18, Privileged utility programs are controlled]
+  - [A.8.19, Software installation on operational systems is controlled]
+  - [A.8.20, Networks are secured]
+  - [A.8.21, Network services are secured]
+  - [A.8.22, Networks are segregated]
+  - [A.8.23, Web access is filtered]
+  - [A.8.24, Cryptography is used effectively]
+  - [A.8.25, Development follows a secure lifecycle]
+  - [A.8.26, Application security requirements are defined]
+  - [A.8.27, Systems are architected securely]
+  - [A.8.28, Code is written securely]
+  - [A.8.29, Security is tested in development and acceptance]
+  - [A.8.30, Outsourced development is supervised]
+  - [A.8.31, "Development, test and production are separated"]
+  - [A.8.32, Changes are managed]
+  - [A.8.33, Test information is protected]
+  - [A.8.34, Systems are protected during audit testing]

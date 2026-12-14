@@ -1,0 +1,106 @@
+# =============================================================================
+# REXDR v2 - Control Library
+# detections.yaml - Detection-to-control mappings
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Ties every REXDR detection code to the controls it evidences
+#           and the ATT&CK technique it covers. A detection is evidence FOR
+#           a control only while its validation test passes; a detection
+#           that cannot be shown to fire is a coverage gap, not coverage.
+#           Every detection must map to at least one control - the test
+#           suite enforces it.
+# =============================================================================
+
+# Controls every monitoring detection supports, merged into each entry below.
+baseline_monitoring: &baseline
+  - CSF:DE.AE-02
+  - ISO27001:A.8.16
+  - NIST80053:SI-4
+  - SOC2:CC7.2
+  - PCI4:10.4
+
+detections:
+  # -- Windows event intelligence ---------------------------------------------
+  LC-001: {title: Brute force attack, engine: windows_event, technique: T1110, tactic: Credential Access,
+           controls: [*baseline, CSF:DE.CM-03, ISO27001:A.8.5, NIST80053:AC-7, PCI4:8.3]}
+  LC-002: {title: Pass-the-hash, engine: windows_event, technique: T1550.002, tactic: Lateral Movement,
+           controls: [*baseline, CSF:DE.CM-03, CSF:PR.AA-03, ISO27001:A.5.17]}
+  LC-003: {title: Lateral movement, engine: windows_event, technique: T1021, tactic: Lateral Movement,
+           controls: [*baseline, CSF:DE.CM-01, ISO27001:A.8.22, NIST80053:SC-7]}
+  LC-004: {title: Privilege escalation, engine: windows_event, technique: T1078, tactic: Privilege Escalation,
+           controls: [*baseline, CSF:PR.AA-05, ISO27001:A.8.2, NIST80053:AC-6, PCI4:7.2]}
+  LC-005: {title: Suspicious service installation, engine: windows_event, technique: T1543.003, tactic: Persistence,
+           controls: [*baseline, CSF:DE.CM-09, ISO27001:A.8.19, NIST80053:CM-7, SOC2:CC6.8]}
+
+  # -- Network flow intelligence -----------------------------------------------
+  STRIKE-001: {title: Port scan, engine: network_flow, technique: T1046, tactic: Discovery,
+               controls: [*baseline, CSF:DE.CM-01, ISO27001:A.8.20, PCI4:11.5]}
+  STRIKE-002: {title: Beaconing, engine: network_flow, technique: T1071, tactic: Command and Control,
+               controls: [*baseline, CSF:DE.CM-01, ISO27001:A.8.20, PCI4:11.5]}
+  STRIKE-003: {title: High outbound transfer, engine: network_flow, technique: T1041, tactic: Exfiltration,
+               controls: [*baseline, CSF:DE.CM-01, CSF:PR.DS-02, ISO27001:A.8.12, SOC2:CC6.7]}
+  STRIKE-004: {title: Internal pivot, engine: network_flow, technique: T1021, tactic: Lateral Movement,
+               controls: [*baseline, CSF:DE.CM-01, ISO27001:A.8.22, NIST80053:SC-7]}
+  STRIKE-005: {title: Known-bad destination contacted, engine: network_flow, technique: T1071, tactic: Command and Control,
+               controls: [*baseline, CSF:DE.AE-07, ISO27001:A.5.7, NIST80053:SI-5]}
+
+  # -- DNS behavioural intelligence --------------------------------------------
+  DNS-001: {title: High-entropy subdomain, engine: dns, technique: T1568.002, tactic: Command and Control,
+            controls: [*baseline, CSF:DE.CM-01, ISO27001:A.8.23]}
+  DNS-002: {title: DNS record type frequency spike, engine: dns, technique: T1071.004, tactic: Command and Control,
+            controls: [*baseline, CSF:DE.CM-01]}
+  DNS-003: {title: DNS beaconing, engine: dns, technique: T1071.004, tactic: Command and Control,
+            controls: [*baseline, CSF:DE.CM-01]}
+  DNS-004: {title: NXDOMAIN storm, engine: dns, technique: T1568.002, tactic: Command and Control,
+            controls: [*baseline, CSF:DE.CM-01]}
+  DNS-005: {title: Rare TLD anomaly, engine: dns, technique: T1583.001, tactic: Resource Development,
+            controls: [*baseline, CSF:DE.AE-07, ISO27001:A.8.23]}
+
+  # -- Active Directory intelligence -------------------------------------------
+  AD-001: {title: Kerberos abuse (Kerberoasting and AS-REP roasting), engine: identity, technique: T1558.003,
+           tactic: Credential Access, controls: [*baseline, CSF:DE.CM-03, ISO27001:A.5.17, NIST80053:IA-5]}
+  AD-002: {title: Group membership drift, engine: identity, technique: T1098, tactic: Persistence,
+           controls: [*baseline, CSF:PR.AA-05, CSF:ID.RA-07, ISO27001:A.5.18, ISO27001:A.8.2, NIST80053:AC-2, SOC2:CC6.3]}
+  AD-003: {title: Anomalous authentication, engine: identity, technique: T1078, tactic: Defense Evasion,
+           controls: [*baseline, CSF:DE.CM-03, ISO27001:A.8.5, NIST80053:IA-2]}
+  AD-004: {title: ACL abuse, engine: identity, technique: T1484.001, tactic: Privilege Escalation,
+           controls: [*baseline, CSF:PR.AA-05, ISO27001:A.8.2, NIST80053:AC-6]}
+
+  # -- Vulnerability intelligence ----------------------------------------------
+  VULN-001: {title: Critical vulnerability exposure, engine: vulnerability, technique: T1190, tactic: Initial Access,
+             controls: [CSF:ID.RA-01, ISO27001:A.8.8, NIST80053:RA-5, NIST80053:SI-2, SOC2:CC7.1, PCI4:11.3, PCI4:6.3.3]}
+
+  # -- Cloud and identity sources (Phase 4) ------------------------------------
+  CLD-001: {title: MFA fatigue against an Entra ID account, engine: cloud_sources, technique: T1621, tactic: Credential Access,
+            controls: [*baseline, CSF:DE.CM-03, ISO27001:A.8.5, PCI4:8.4]}
+  CLD-002: {title: AWS root account used, engine: cloud_sources, technique: T1078.004, tactic: Privilege Escalation,
+            controls: [*baseline, CSF:PR.AA-05, ISO27001:A.8.2, ISO27001:A.5.23]}
+  CLD-003: {title: CloudTrail logging stopped or deleted, engine: cloud_sources, technique: T1562.008, tactic: Defense Evasion,
+            controls: [*baseline, CSF:PR.PS-04, ISO27001:A.8.15, NIST80053:AU-9, PCI4:10.7]}
+  K8S-001: {title: Interactive exec into a running pod, engine: cloud_sources, technique: T1609, tactic: Execution,
+            controls: [*baseline, CSF:DE.CM-09, ISO27001:A.8.18]}
+  K8S-002: {title: Privileged pod created, engine: cloud_sources, technique: T1610, tactic: Defense Evasion,
+            controls: [*baseline, CSF:PR.PS-01, ISO27001:A.8.9, NIST80053:CM-7]}
+  NSM-001: {title: High-severity Suricata alert, engine: cloud_sources, technique: T1190, tactic: Initial Access,
+            controls: [*baseline, CSF:DE.CM-01, PCI4:11.5]}
+  NSM-002: {title: Long-lived outbound connection (Zeek), engine: cloud_sources, technique: T1071, tactic: Command and Control,
+            controls: [*baseline, CSF:DE.CM-01]}
+
+  # -- Threat intelligence retro-hunting (Phase 4) -----------------------------
+  INTEL-001: {title: Indicator match in historical telemetry, engine: intel, technique: T1071, tactic: Command and Control,
+              controls: [*baseline, CSF:DE.AE-07, CSF:ID.RA-02, ISO27001:A.5.7, NIST80053:PM-16]}
+
+  # -- Sigma rules shipped with REXDR (validated by replay) ---------------------
+  SIG-LOGCLEAR: {title: Security event log cleared, engine: siem, technique: T1070.001, tactic: Defense Evasion,
+                 controls: [*baseline, CSF:PR.PS-04, ISO27001:A.8.15, ISO27001:A.5.28, NIST80053:AU-9]}
+  SIG-SVCPATH: {title: Service installed from suspicious location, engine: siem, technique: T1543.003, tactic: Persistence,
+                controls: [*baseline, ISO27001:A.8.19, NIST80053:CM-7]}
+  SIG-PRIVGROUP: {title: Member added to privileged group, engine: siem, technique: T1098, tactic: Persistence,
+                  controls: [*baseline, CSF:PR.AA-05, ISO27001:A.8.2, NIST80053:AC-2]}
+  SIG-RC4: {title: Kerberos service ticket with RC4 encryption, engine: siem, technique: T1558.003, tactic: Credential Access,
+            controls: [*baseline, ISO27001:A.5.17, NIST80053:IA-5]}
+  SIG-AUDITPOL: {title: Audit policy changed, engine: siem, technique: T1562.002, tactic: Defense Evasion,
+                 controls: [*baseline, CSF:PR.PS-04, ISO27001:A.8.15, NIST80053:AU-2]}
+  SIG-ENCPS: {title: Encoded PowerShell command line, engine: siem, technique: T1059.001, tactic: Execution,
+              controls: [*baseline, CSF:DE.CM-09, ISO27001:A.8.7, SOC2:CC6.8]}

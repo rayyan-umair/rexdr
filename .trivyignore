@@ -1,0 +1,18 @@
+# =============================================================================
+# REXDR v2 - Accepted scanner findings
+# .trivyignore
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-13
+# Purpose : The release workflow refuses to publish an image with a fixable
+#           CRITICAL or HIGH vulnerability. When a finding cannot be fixed
+#           yet and the risk is accepted, list its ID here with the reason,
+#           who accepted it and a review date - one line each:
+#
+#           # CVE-2026-12345  not reachable: the library is build-only.
+#           #                 Accepted by R. Umair, review 2027-03-01
+#           CVE-2026-12345
+#
+#           Review this file before every release; delete lines that no
+#           longer apply.
+# =============================================================================

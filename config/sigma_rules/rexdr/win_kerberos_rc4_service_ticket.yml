@@ -1,0 +1,36 @@
+# =============================================================================
+# rexdr - Detection Content
+# win_kerberos_rc4_service_ticket.yml - Sigma rule
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : RC4-encrypted service ticket for a non-machine account - Kerberoasting signal.
+# Contact : rayyanxumair@gmail.com
+# GitHub  : github.com/rayyan-umair/rexdr
+#
+# --- Part of the REXDR v2 platform. ---
+# =============================================================================
+title: Kerberos Service Ticket With RC4 Encryption
+id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7704
+status: test
+description: Service ticket requested with encryption type 0x17 (RC4-HMAC) for a service account.
+author: Rayyan Umair
+date: 2026-12-08
+tags:
+  - attack.credential-access
+  - attack.t1558.003
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    event_code: '4769'
+    message|contains: '0x17'
+  machine_account:
+    message|re: 'Service Name:\s+\S+\$'
+  krbtgt:
+    message|contains|cased: 'krbtgt'
+  condition: selection and not (machine_account or krbtgt)
+falsepositives:
+  - Legacy applications that still negotiate RC4
+level: high

@@ -1,0 +1,76 @@
+# =============================================================================
+# REXDR v2 - Helm chart
+# values.yaml - Defaults for a single-tenant production install
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Updated : 2026-12-09 - config: site files mounted at /config with the
+#           shipped defaults (see templates/config.yaml).
+# Purpose : One entry per service. Stateful services (anything owning a
+#           DuckDB file) run as a single replica with a Recreate strategy:
+#           DuckDB allows one writer per file, so availability comes from
+#           fast rescheduling, readiness gates and a PodDisruptionBudget, not
+#           from replicas. The frontend is stateless and scales freely.
+#           For an MSSP, install one release per client data plane and point
+#           the shared control plane at them through config/tenants.yaml.
+# =============================================================================
+
+global:
+  imageRegistry: ghcr.io/rexdr-security
+  imageTag: "2.0.0"
+  imagePullPolicy: IfNotPresent
+  environment: production
+  storageClass: ""
+  # Name of a pre-created Secret holding JWT_SECRET, INTERNAL_TOKEN and
+  # INTEGRATIONS_KEY (scripts/generate_secrets.py --k8s prints one).
+  secretName: rexdr-secrets
+
+ingress:
+  enabled: true
+  className: nginx
+  host: rexdr.example.com
+  tlsSecretName: rexdr-tls
+
+sensors:
+  enabled: false          # host-network capture engines, pinned to labelled nodes
+  nodeSelector:
+    rexdr.io/sensor: "true"
+
+services:
+  entity-store:   {port: 8008, image: rexdr-entity-store,   storage: 5Gi,  replicas: 1, secrets: true}
+  windows-event:  {port: 8000, image: rexdr-windows-event,  storage: 20Gi, replicas: 1, secrets: true}
+  siem:           {port: 8002, image: rexdr-siem,           storage: 10Gi, replicas: 1, secrets: true}
+  identity:       {port: 8004, image: rexdr-identity,       storage: 10Gi, replicas: 1, secrets: true}
+  response:       {port: 8005, image: rexdr-response,       storage: 10Gi, replicas: 1, secrets: true}
+  vulnerability:  {port: 8007, image: rexdr-vulnerability,  storage: 10Gi, replicas: 1, secrets: true}
+  gateway:        {port: 8010, image: rexdr-gateway,        storage: 2Gi,  replicas: 1, secrets: true}
+  vault:          {port: 8011, image: rexdr-vault,          storage: 20Gi, replicas: 1, secrets: true, keys: true}
+  assurance:      {port: 8012, image: rexdr-assurance,      storage: 10Gi, replicas: 1, secrets: true}
+  validation:     {port: 8013, image: rexdr-validation,     storage: 2Gi,  replicas: 1, secrets: true}
+  cloud-sources:  {port: 8014, image: rexdr-cloud-sources,  storage: 10Gi, replicas: 1, secrets: true}
+  intel:          {port: 8015, image: rexdr-intel,          storage: 5Gi,  replicas: 1, secrets: true}
+  ai-gateway:     {port: 8016, image: rexdr-ai-gateway,     storage: 2Gi,  replicas: 1, secrets: true}
+  integrations:   {port: 8017, image: rexdr-integrations,   storage: 1Gi,  replicas: 1, secrets: true}
+  frontend:       {port: 3000, image: rexdr-frontend,       stateless: true, replicas: 2}
+
+resources:
+  default:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits:   {cpu: "1",  memory: 1Gi}
+
+# Site configuration, mounted with the shipped defaults (Sigma rules,
+# playbooks, validation tests) at /config in every pod. Each value is the
+# full text of that file; leave empty to omit it. Easiest from files:
+#   helm upgrade rexdr deploy/helm/rexdr --reuse-values \
+#     --set-file config.targets=config/targets.yaml \
+#     --set-file config.zones=config/zones.yaml
+config:
+  targets: ""        # targets.yaml   - Windows hosts to collect from
+  zones: ""          # zones.yaml     - network zones and their CIDRs
+  tenants: ""        # tenants.yaml   - MSSP: organisations and their data planes
+  validationLab: ""  # validation/lab.yaml - the emulation lab
+
+env:
+  ORGANISATION_NAME: "Your Organisation"
+  ENABLED_FRAMEWORKS: '["CSF","ISO27001"]'
+  COOKIE_SECURE: "true"

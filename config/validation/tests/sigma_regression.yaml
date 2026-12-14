@@ -1,0 +1,75 @@
+# =============================================================================
+# REXDR v2 - Detection Validation
+# sigma_regression.yaml - Replay tests for shipped Sigma rules
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Replay tests touch no host: each sends a representative event
+#           to the SIEM's in-memory replay endpoint and asserts that the
+#           named rule fires. They run automatically whenever the SIEM's
+#           compiled rule set changes, which is the Phase 2 regression gate
+#           in production; CI runs the same fixtures in tests/test_sigma.py.
+#           Detection codes SIG-* are Sigma-rule detections, validated by
+#           replay rather than emulation.
+# =============================================================================
+
+tests:
+  - id: VR-SIG-LOGCLEAR
+    detection_code: SIG-LOGCLEAR
+    technique: T1070.001
+    method: replay
+    description: Security log cleared event fires the log-clearing rule.
+    steps:
+      - type: sigma_replay
+        events: [{event_code: "1102", message: "The audit log was cleared.", engine_id: windows_event}]
+    expect: {sigma_rule_id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7701}
+
+  - id: VR-SIG-SVCPATH
+    detection_code: SIG-SVCPATH
+    technique: T1543.003
+    method: replay
+    description: Service installed from a temp path fires the suspicious service rule.
+    steps:
+      - type: sigma_replay
+        events: [{event_code: "7045", message: "Image Path: C:\\Windows\\Temp\\x.exe", engine_id: windows_event}]
+    expect: {sigma_rule_id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7702}
+
+  - id: VR-SIG-PRIVGROUP
+    detection_code: SIG-PRIVGROUP
+    technique: T1098
+    method: replay
+    description: Addition to Domain Admins fires the privileged group rule.
+    steps:
+      - type: sigma_replay
+        events: [{event_code: "4728", message: "Group Name: Domain Admins", engine_id: windows_event}]
+    expect: {sigma_rule_id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7703}
+
+  - id: VR-SIG-RC4
+    detection_code: SIG-RC4
+    technique: T1558.003
+    method: replay
+    description: RC4 service ticket for a user service account fires the Kerberoasting rule.
+    steps:
+      - type: sigma_replay
+        events: [{event_code: "4769", message: "Service Name: svc_sql Ticket Encryption Type: 0x17", engine_id: windows_event}]
+    expect: {sigma_rule_id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7704}
+
+  - id: VR-SIG-AUDITPOL
+    detection_code: SIG-AUDITPOL
+    technique: T1562.002
+    method: replay
+    description: Removal of success auditing fires the audit policy rule.
+    steps:
+      - type: sigma_replay
+        events: [{event_code: "4719", message: "Changes: Success removed", engine_id: windows_event}]
+    expect: {sigma_rule_id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7705}
+
+  - id: VR-SIG-ENCPS
+    detection_code: SIG-ENCPS
+    technique: T1059.001
+    method: replay
+    description: Encoded PowerShell command line fires the encoded command rule.
+    steps:
+      - type: sigma_replay
+        events: [{event_code: "4688", message: "powershell.exe /enc SQBFAFgA", engine_id: windows_event}]
+    expect: {sigma_rule_id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7706}

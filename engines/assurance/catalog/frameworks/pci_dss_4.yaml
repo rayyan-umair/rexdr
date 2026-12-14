@@ -1,0 +1,60 @@
+# =============================================================================
+# REXDR v2 - Control Library
+# pci_dss_4.yaml - PCI DSS v4.0 (principal requirements and the sub-
+#                  requirements REXDR evidences)
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Requirement identifiers with original summaries. PCI SSC text
+#           is not reproduced; QSAs work from the licensed standard.
+# =============================================================================
+
+framework:
+  id: PCI4
+  name: PCI DSS
+  version: "4.0"
+  publisher: PCI Security Standards Council
+  licence: Identifiers and original summaries only
+  default_enabled: false
+
+groups:
+  "1": Network security controls
+  "2": Secure configurations
+  "3": Stored account data
+  "4": Cardholder data in transit
+  "5": Malware protection
+  "6": Secure systems and software
+  "7": Access by business need
+  "8": Identification and authentication
+  "9": Physical access
+  "10": Logging and monitoring
+  "11": Security testing
+  "12": Policies and programmes
+
+controls:
+  - ["1", Network security controls are installed and maintained]
+  - ["1.2", Network security control configurations are defined and managed]
+  - ["2", Secure configurations are applied to all components]
+  - ["3", Stored account data is protected]
+  - ["4", Cardholder data is encrypted over open networks]
+  - ["5", Systems are protected from malicious software]
+  - ["5.2", Malware is prevented or detected and addressed]
+  - ["6", Systems and software are developed and maintained securely]
+  - ["6.3.3", Critical security patches are installed within one month]
+  - ["7", Access to data is restricted by business need]
+  - ["7.2", Access is assigned and reviewed by role]
+  - ["8", Users are identified and authenticated]
+  - ["8.3", Strong authentication is established]
+  - ["8.4", Multi-factor authentication is implemented]
+  - ["9", Physical access is restricted]
+  - ["10", Access to components and data is logged and monitored]
+  - ["10.2", Audit logs capture user activity and events]
+  - ["10.4", Audit logs are reviewed to identify anomalies]
+  - ["10.7", Failures of critical security controls are detected and responded to]
+  - ["11", Security of systems and networks is tested regularly]
+  - ["11.3", Vulnerabilities are identified and addressed by scanning]
+  - ["11.4", Penetration testing is performed]
+  - ["11.5", Intrusions and unexpected file changes are detected]
+  - ["12", Policies and programmes support information security]
+  - ["12.6", Security awareness education is ongoing]
+  - ["12.10", Incidents are responded to immediately]

@@ -1,0 +1,47 @@
+# =============================================================================
+# rexdr - Shared Core
+# pyproject.toml - Package definition for rexdr_core
+#
+# Author  : Rayyan Umair
+# Date    : 2026-06-10
+# Updated : 2026-12-08 - Version 2.0.0; adds fastapi, pyjwt, cryptography and
+#           pyyaml for the shared security and vault modules.
+# Purpose : Builds the rexdr_core wheel that every engine image installs
+#           from rexdr-base, so all services share one copy of the core.
+# Contact : rayyanxumair@gmail.com
+# GitHub  : github.com/rexdr-security/rexdr
+#
+# --- Part of the REXDR platform. ---
+# =============================================================================
+
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rexdr-core"
+version = "2.0.0"
+description = "REXDR core shared library - schemas, base classes, security, evidence and utilities"
+authors = [
+    { name = "Rayyan Umair", email = "rayyanxumair@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=0.10.0",
+    "pydantic>=2.6.0",
+    "pydantic-settings>=2.2.0",
+    "pyzmq>=25.1.0",
+    "python-dotenv>=1.0.0",
+    "httpx>=0.27.0",
+    "fastapi>=0.110.0",
+    "pyjwt>=2.8.0",
+    "cryptography>=42.0.0",
+    "pyyaml>=6.0.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/rexdr-security/rexdr"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["rexdr_core*"]

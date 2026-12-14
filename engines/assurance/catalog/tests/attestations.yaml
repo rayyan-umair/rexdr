@@ -1,0 +1,103 @@
+# =============================================================================
+# REXDR v2 - Control Library
+# attestations.yaml - Manual evidence tasks
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Controls a machine cannot test. Each attestation has an owner
+#           role, a cadence, what proof to upload, and the controls it
+#           evidences. When one falls due the owner is reminded; when it
+#           lapses its controls show as "at risk", never silently green.
+# =============================================================================
+
+attestations:
+  - id: ATT-HR-001
+    name: Security awareness training completed
+    owner_role: grc
+    every_days: 365
+    proof: Training completion report covering all active staff
+    controls: [CSF:PR.AT-01, ISO27001:A.6.3, NIST80053:AT-2, SOC2:CC1.4, PCI4:12.6]
+
+  - id: ATT-HR-002
+    name: Pre-employment screening performed for new joiners
+    owner_role: grc
+    every_days: 90
+    proof: Screening log for joiners in the period (no personal data beyond names and dates)
+    controls: [CSF:GV.RR-04, ISO27001:A.6.1, NIST80053:PS-3]
+
+  - id: ATT-HR-003
+    name: Confidentiality agreements signed
+    owner_role: grc
+    every_days: 365
+    proof: Register of signed agreements for staff and contractors
+    controls: [ISO27001:A.6.6, ISO27001:A.6.2]
+
+  - id: ATT-GV-001
+    name: Information security policy reviewed and approved
+    owner_role: grc
+    every_days: 365
+    proof: Approved policy with approver and date
+    controls: [CSF:GV.PO-01, CSF:GV.PO-02, ISO27001:A.5.1, SOC2:CC5.3, PCI4:12]
+
+  - id: ATT-GV-002
+    name: Risk assessment reviewed by management
+    owner_role: grc
+    every_days: 180
+    proof: Minutes or sign-off of the risk register review
+    controls: [CSF:GV.RM-01, CSF:GV.OV-03, ISO27001:A.5.4, NIST80053:RA-3, SOC2:CC3.2]
+
+  - id: ATT-SC-001
+    name: Critical supplier security reviews completed
+    owner_role: grc
+    every_days: 365
+    proof: Supplier review records for suppliers rated critical
+    controls: [CSF:GV.SC-04, CSF:GV.SC-07, ISO27001:A.5.19, ISO27001:A.5.22, SOC2:CC9.2, NIST80053:SR-3]
+
+  - id: ATT-SC-002
+    name: Supplier contracts include security requirements
+    owner_role: grc
+    every_days: 365
+    proof: Sample of contracts showing security clauses
+    controls: [CSF:GV.SC-05, ISO27001:A.5.20]
+
+  - id: ATT-IAM-001
+    name: Quarterly user access review completed
+    owner_role: grc
+    every_days: 90
+    proof: Signed access review for in-scope systems
+    controls: [CSF:PR.AA-05, ISO27001:A.5.18, NIST80053:AC-2, SOC2:CC6.2, PCI4:7.2]
+
+  - id: ATT-BC-001
+    name: Backup restore test performed
+    owner_role: responder
+    every_days: 90
+    proof: Restore test record with system, date and outcome
+    controls: [CSF:PR.DS-11, CSF:RC.RP-03, ISO27001:A.8.13, NIST80053:CP-9, SOC2:A1.2]
+
+  - id: ATT-BC-002
+    name: Business continuity and incident response exercise held
+    owner_role: responder
+    every_days: 365
+    proof: Exercise report and improvement actions
+    controls: [CSF:ID.IM-02, CSF:ID.IM-04, ISO27001:A.5.29, ISO27001:A.5.30, NIST80053:IR-8, SOC2:A1.3]
+
+  - id: ATT-PH-001
+    name: Physical access controls reviewed
+    owner_role: grc
+    every_days: 180
+    proof: Badge access review or site inspection record
+    controls: [CSF:PR.AA-06, ISO27001:A.7.1, ISO27001:A.7.2, SOC2:CC6.4, PCI4:9]
+
+  - id: ATT-SD-001
+    name: Penetration test performed and findings tracked
+    owner_role: grc
+    every_days: 365
+    proof: Penetration test report summary and remediation status
+    controls: [CSF:ID.IM-02, ISO27001:A.8.29, NIST80053:CA-8, PCI4:11.4]
+
+  - id: ATT-IR-001
+    name: Post-incident reviews completed for major incidents
+    owner_role: responder
+    every_days: 90
+    proof: Lessons-learned records for incidents closed in the period
+    controls: [CSF:ID.IM-03, ISO27001:A.5.27]

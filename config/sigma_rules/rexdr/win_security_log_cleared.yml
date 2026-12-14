@@ -1,0 +1,31 @@
+# =============================================================================
+# rexdr - Detection Content
+# win_security_log_cleared.yml - Sigma rule
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : The Windows Security log was cleared - a classic anti-forensics step.
+# Contact : rayyanxumair@gmail.com
+# GitHub  : github.com/rayyan-umair/rexdr
+#
+# --- Part of the REXDR v2 platform. ---
+# =============================================================================
+title: Windows Security Event Log Cleared
+id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7701
+status: stable
+description: Detects clearing of the Windows Security event log (event 1102).
+author: Rayyan Umair
+date: 2026-12-08
+tags:
+  - attack.defense-evasion
+  - attack.t1070.001
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    event_code: '1102'
+  condition: selection
+falsepositives:
+  - Planned log rotation by administrators (should be rare and change-controlled)
+level: high

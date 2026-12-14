@@ -1,0 +1,225 @@
+# =============================================================================
+# REXDR v2 - Detection Validation
+# emulation.yaml - Safe emulation tests, one per detection
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Each test reproduces the observable footprint of one ATT&CK
+#           technique inside the isolated lab, then waits for the named
+#           REXDR detection. No payloads, no credential theft, no persistence
+#           left behind: every change has a cleanup step. Targets are lab
+#           ROLES resolved through config/validation/lab.yaml and refused if
+#           outside its allowed CIDRs. This file must be signed
+#           (scripts/sign_validation_tests.py) before the runner will use it.
+#           Thresholds in each detection engine decide exactly how much
+#           activity is needed; counts below exceed v1's default thresholds.
+# =============================================================================
+
+tests:
+  # -- Windows event intelligence ---------------------------------------------
+  - id: VT-LC-001
+    detection_code: LC-001
+    technique: T1110
+    method: emulation
+    description: Burst of failed WinRM authentications for a non-existent account on the lab client.
+    steps:
+      - {type: winrm_failed_logons, target: client, count: 20, interval_s: 0.5}
+    expect: {engine: windows_event, timeout_s: 600}
+
+  - id: VT-LC-002
+    detection_code: LC-002
+    technique: T1550.002
+    method: operator
+    description: Pass-the-hash needs a credential-material tool REXDR will not ship. An operator runs the
+      Atomic Red Team T1550.002 test in the lab while the runner waits for the detection.
+    steps:
+      - {type: operator_action, instruction: "On lab client, run Invoke-AtomicTest T1550.002 -TestNumbers 1 within 10 minutes."}
+    expect: {engine: windows_event, timeout_s: 900}
+
+  - id: VT-LC-003
+    detection_code: LC-003
+    technique: T1021
+    method: emulation
+    description: Remote command execution from the lab account across two lab hosts in quick succession.
+    steps:
+      - {type: winrm_command, target: client, label: remote hostname query, powershell: "hostname"}
+      - {type: winrm_command, target: server, label: remote hostname query, powershell: "hostname"}
+      - {type: winrm_command, target: dc, label: remote hostname query, powershell: "hostname"}
+    expect: {engine: windows_event, timeout_s: 600}
+
+  - id: VT-LC-004
+    detection_code: LC-004
+    technique: T1078
+    method: emulation
+    description: Temporarily add the lab test user to the local Administrators group, then remove it.
+    steps:
+      - {type: winrm_command, target: client, label: add test user to Administrators,
+         powershell: "Add-LocalGroupMember -Group Administrators -Member rexdr-val-user"}
+    cleanup:
+      - {type: winrm_command, target: client, label: remove test user, allow_failure: true,
+         powershell: "Remove-LocalGroupMember -Group Administrators -Member rexdr-val-user"}
+    expect: {engine: windows_event, timeout_s: 600}
+
+  - id: VT-LC-005
+    detection_code: LC-005
+    technique: T1543.003
+    method: emulation
+    description: Create a harmless service from a temp path, then delete it.
+    steps:
+      - {type: winrm_command, target: client, label: create test service,
+         powershell: "sc.exe create rexdr-validation binPath= 'C:\\Windows\\Temp\\rexdr-validation.exe' start= demand"}
+    cleanup:
+      - {type: winrm_command, target: client, label: delete test service, allow_failure: true,
+         powershell: "sc.exe delete rexdr-validation"}
+    expect: {engine: windows_event, timeout_s: 600}
+
+  # -- Network flow intelligence -----------------------------------------------
+  - id: VT-STRIKE-001
+    detection_code: STRIKE-001
+    technique: T1046
+    method: emulation
+    description: TCP connect sweep of ports 1-1024 on the lab server.
+    steps:
+      - {type: tcp_sweep, target: server, ports: [1, 1024]}
+    expect: {engine: network_flow, timeout_s: 600}
+
+  - id: VT-STRIKE-002
+    detection_code: STRIKE-002
+    technique: T1071
+    method: emulation
+    description: Thirty HTTP callbacks to the lab sink at a fixed 20-second interval.
+    steps:
+      - {type: http_beacon, target: sink, count: 30, interval_s: 20, jitter_pct: 2}
+    expect: {engine: network_flow, timeout_s: 1500}
+
+  - id: VT-STRIKE-003
+    detection_code: STRIKE-003
+    technique: T1041
+    method: emulation
+    description: Upload of 300 MB of random data to the lab sink.
+    steps:
+      - {type: data_transfer, target: sink, megabytes: 300}
+    expect: {engine: network_flow, timeout_s: 900}
+
+  - id: VT-STRIKE-004
+    detection_code: STRIKE-004
+    technique: T1021
+    method: emulation
+    description: Connection sweep of administrative ports across lab hosts from inside the network.
+    steps:
+      - {type: tcp_sweep, target: client, ports: [135, 5986]}
+      - {type: tcp_sweep, target: server, ports: [135, 5986]}
+    expect: {engine: network_flow, timeout_s: 900}
+
+  - id: VT-STRIKE-005
+    detection_code: STRIKE-005
+    technique: T1071
+    method: emulation
+    description: Contact the lab host listed as known-bad in the network flow engine's validation intel file.
+    steps:
+      - {type: http_beacon, target: known_bad, count: 3, interval_s: 5}
+    expect: {engine: network_flow, timeout_s: 600}
+
+  # -- DNS behavioural intelligence --------------------------------------------
+  - id: VT-DNS-001
+    detection_code: DNS-001
+    technique: T1568.002
+    method: emulation
+    description: Queries for long random labels under the lab test domain.
+    steps:
+      - {type: dns_queries, target: resolver, pattern: high_entropy, count: 60}
+    expect: {engine: dns, timeout_s: 600}
+
+  - id: VT-DNS-002
+    detection_code: DNS-002
+    technique: T1071.004
+    method: emulation
+    description: Spike of TXT queries, a record type rarely used by ordinary clients.
+    steps:
+      - {type: dns_queries, target: resolver, pattern: beacon, record_type: TXT, count: 300, interval_s: 0.02}
+    expect: {engine: dns, timeout_s: 600}
+
+  - id: VT-DNS-003
+    detection_code: DNS-003
+    technique: T1071.004
+    method: emulation
+    description: The same name queried on a strict 15-second cadence.
+    steps:
+      - {type: dns_queries, target: resolver, pattern: beacon, count: 40, interval_s: 15}
+    expect: {engine: dns, timeout_s: 1200}
+
+  - id: VT-DNS-004
+    detection_code: DNS-004
+    technique: T1568.002
+    method: emulation
+    description: Burst of queries for names that do not exist.
+    steps:
+      - {type: dns_queries, target: resolver, pattern: nxdomain, count: 400, interval_s: 0.01}
+    expect: {engine: dns, timeout_s: 600}
+
+  - id: VT-DNS-005
+    detection_code: DNS-005
+    technique: T1583.001
+    method: emulation
+    description: Lookups under a rarely used top-level domain.
+    steps:
+      - {type: dns_queries, target: resolver, pattern: rare_tld, tld: zip, count: 10}
+    expect: {engine: dns, timeout_s: 600}
+
+  # -- Active Directory intelligence -------------------------------------------
+  - id: VT-AD-001
+    detection_code: AD-001
+    technique: T1558.003
+    method: emulation
+    description: Request an RC4 service ticket for the lab SPN (Kerberoasting footprint, no cracking).
+    steps:
+      - {type: winrm_command, target: client, label: request service ticket for lab SPN,
+         powershell: "Add-Type -AssemblyName System.IdentityModel; New-Object System.IdentityModel.Tokens.KerberosRequestorSecurityToken -ArgumentList 'HTTP/rexdr-val-svc.lab.local' | Out-Null; klist purge | Out-Null"}
+    expect: {engine: identity, timeout_s: 900}
+
+  - id: VT-AD-002
+    detection_code: AD-002
+    technique: T1098
+    method: emulation
+    description: Add the lab test user to Backup Operators until the next domain snapshot, then remove it.
+    steps:
+      - {type: winrm_command, target: dc, label: add test user to Backup Operators,
+         powershell: "Add-ADGroupMember -Identity 'Backup Operators' -Members rexdr-val-user"}
+    cleanup:
+      - {type: winrm_command, target: dc, label: remove test user, allow_failure: true,
+         powershell: "Remove-ADGroupMember -Identity 'Backup Operators' -Members rexdr-val-user -Confirm:$false"}
+    expect: {engine: identity, timeout_s: 1800}
+
+  - id: VT-AD-003
+    detection_code: AD-003
+    technique: T1078
+    method: operator
+    description: Anomalous authentication depends on each environment's baseline; an operator signs in
+      with the lab test user from a host it has never used, outside its normal hours.
+    steps:
+      - {type: operator_action, instruction: "Sign in as rexdr-val-user on lab server (first use) within 10 minutes."}
+    expect: {engine: identity, timeout_s: 900}
+
+  - id: VT-AD-004
+    detection_code: AD-004
+    technique: T1484.001
+    method: emulation
+    description: Grant the lab test user GenericAll on the lab OU, then revoke it.
+    steps:
+      - {type: winrm_command, target: dc, label: grant GenericAll on lab OU,
+         powershell: "dsacls 'OU=REXDR-Validation,DC=lab,DC=local' /G 'LAB\\rexdr-val-user:GA'"}
+    cleanup:
+      - {type: winrm_command, target: dc, label: revoke ACE, allow_failure: true,
+         powershell: "dsacls 'OU=REXDR-Validation,DC=lab,DC=local' /R 'LAB\\rexdr-val-user'"}
+    expect: {engine: identity, timeout_s: 1800}
+
+  # -- Vulnerability intelligence ----------------------------------------------
+  - id: VT-VULN-001
+    detection_code: VULN-001
+    technique: T1190
+    method: emulation
+    description: The lab "vuln_fixture" host presents a banner for a version with a published critical CVE.
+      The runner waits for the next discovery scan and CVE correlation to flag it.
+    steps:
+      - {type: tcp_sweep, target: vuln_fixture, ports: [80, 80]}
+    expect: {engine: vulnerability, timeout_s: 3600}

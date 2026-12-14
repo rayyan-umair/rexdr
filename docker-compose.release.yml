@@ -1,0 +1,79 @@
+# =============================================================================
+# REXDR v2 - Run a published release
+# docker-compose.release.yml
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-13
+# Purpose : An override for docker-compose.yml that runs the signed images a
+#           release published to GitHub Container Registry, instead of
+#           building from source. Every other setting (networks, volumes,
+#           secrets, health checks) comes from docker-compose.yml.
+#
+# Usage   : export REXDR_OWNER=<github org or user, lower case>
+#           export REXDR_VERSION=2.0.0
+#           bash scripts/verify_release.sh "$REXDR_VERSION" "$REXDR_OWNER"
+#           docker compose -f docker-compose.yml -f docker-compose.release.yml pull
+#           docker compose -f docker-compose.yml -f docker-compose.release.yml up -d --no-build
+#
+#           The sample-world service (profile "sample") is not released; it
+#           is built from source for test environments.
+# =============================================================================
+
+services:
+  entity-store:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-entity-store:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  windows-event:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-windows-event:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  network-flow:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-network-flow:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  siem:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-siem:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  dns:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-dns:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  identity:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-identity:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  response:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-response:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  asset-discovery:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-asset-discovery:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  vulnerability:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-vulnerability:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  gateway:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-gateway:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  vault:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-vault:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  assurance:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-assurance:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  validation:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-validation:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  cloud-sources:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-cloud-sources:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  intel:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-intel:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  ai-gateway:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-ai-gateway:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  integrations:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-integrations:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  setup:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-setup:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always
+  frontend:
+    image: ghcr.io/${REXDR_OWNER:?set REXDR_OWNER}/rexdr-frontend:${REXDR_VERSION:?set REXDR_VERSION}
+    pull_policy: always

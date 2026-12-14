@@ -1,0 +1,152 @@
+# =============================================================================
+# REXDR v2 - Control Library
+# nist_csf_2.yaml - NIST Cybersecurity Framework 2.0 (all 106 subcategories)
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Subcategory identifiers from NIST CSF 2.0 with short summaries
+#           written for REXDR. NIST publications are works of the US
+#           Government and may be reused; the summaries here are original
+#           wording so the library reads consistently across frameworks.
+#           Format: each control is [identifier, summary].
+# =============================================================================
+
+framework:
+  id: CSF
+  name: NIST Cybersecurity Framework
+  version: "2.0"
+  publisher: National Institute of Standards and Technology
+  licence: US Government work - free to reuse
+  default_enabled: true
+
+groups:
+  GV.OC: Organizational context
+  GV.RM: Risk management strategy
+  GV.RR: Roles, responsibilities and authorities
+  GV.PO: Policy
+  GV.OV: Oversight
+  GV.SC: Cybersecurity supply chain risk management
+  ID.AM: Asset management
+  ID.RA: Risk assessment
+  ID.IM: Improvement
+  PR.AA: Identity management, authentication and access control
+  PR.AT: Awareness and training
+  PR.DS: Data security
+  PR.PS: Platform security
+  PR.IR: Technology infrastructure resilience
+  DE.CM: Continuous monitoring
+  DE.AE: Adverse event analysis
+  RS.MA: Incident management
+  RS.AN: Incident analysis
+  RS.CO: Incident response reporting and communication
+  RS.MI: Incident mitigation
+  RC.RP: Incident recovery plan execution
+  RC.CO: Incident recovery communication
+
+controls:
+  - [GV.OC-01, The organisation's mission is understood and shapes how cyber risk is managed]
+  - [GV.OC-02, Internal and external stakeholders and their expectations are understood]
+  - [GV.OC-03, "Legal, regulatory and contractual cybersecurity obligations are understood and managed"]
+  - [GV.OC-04, Critical objectives and services that others rely on are understood]
+  - [GV.OC-05, Outcomes and services the organisation depends on are understood]
+  - [GV.RM-01, Risk management objectives are set and agreed by stakeholders]
+  - [GV.RM-02, Risk appetite and tolerance are defined and maintained]
+  - [GV.RM-03, Cyber risk is part of enterprise risk management]
+  - [GV.RM-04, A strategic direction for risk response options is set]
+  - [GV.RM-05, "Lines of communication for cyber risk, including with suppliers, are in place"]
+  - [GV.RM-06, A consistent method for calculating and prioritising cyber risk is used]
+  - [GV.RM-07, Positive risks (opportunities) are considered in risk discussions]
+  - [GV.RR-01, Leadership is accountable for cyber risk and fosters a risk-aware culture]
+  - [GV.RR-02, Cybersecurity roles and authorities are defined and enforced]
+  - [GV.RR-03, Resources match the cyber risk strategy and policies]
+  - [GV.RR-04, Cybersecurity is built into human resources practices]
+  - [GV.PO-01, A cybersecurity policy is set from context and strategy and is enforced]
+  - [GV.PO-02, The cybersecurity policy is reviewed and updated as things change]
+  - [GV.OV-01, Strategy outcomes are reviewed to adjust direction]
+  - [GV.OV-02, The strategy is reviewed to confirm it covers requirements and risks]
+  - [GV.OV-03, Risk management performance is evaluated and adjusted]
+  - [GV.SC-01, A supply chain risk management programme exists and is agreed]
+  - [GV.SC-02, Supply chain security roles are set and coordinated]
+  - [GV.SC-03, Supply chain risk is integrated into wider risk management]
+  - [GV.SC-04, Suppliers are known and prioritised by criticality]
+  - [GV.SC-05, Supply chain requirements are written into contracts]
+  - [GV.SC-06, Due diligence is performed before entering supplier relationships]
+  - [GV.SC-07, Supplier risks are understood and monitored for the life of the relationship]
+  - [GV.SC-08, Relevant suppliers take part in incident planning and response]
+  - [GV.SC-09, Supply chain practices are monitored across the technology lifecycle]
+  - [GV.SC-10, Plans cover what happens when a supplier relationship ends]
+  - [ID.AM-01, An inventory of hardware is maintained]
+  - [ID.AM-02, "An inventory of software, services and systems is maintained"]
+  - [ID.AM-03, Authorised network communication and data flows are documented]
+  - [ID.AM-04, An inventory of supplier-provided services is maintained]
+  - [ID.AM-05, "Assets are prioritised by classification, criticality and impact"]
+  - [ID.AM-07, An inventory of data and its metadata is maintained]
+  - [ID.AM-08, Systems and assets are managed through their whole lifecycle]
+  - [ID.RA-01, Vulnerabilities in assets are identified and recorded]
+  - [ID.RA-02, Threat intelligence is received from information-sharing sources]
+  - [ID.RA-03, Internal and external threats are identified and recorded]
+  - [ID.RA-04, Likelihood and impact of threats exploiting weaknesses are recorded]
+  - [ID.RA-05, "Threats, weaknesses, likelihood and impact inform risk prioritisation"]
+  - [ID.RA-06, "Risk responses are chosen, prioritised, planned, tracked and communicated"]
+  - [ID.RA-07, Changes and exceptions are managed and assessed for risk impact]
+  - [ID.RA-08, A process exists for receiving and acting on vulnerability disclosures]
+  - [ID.RA-09, Hardware and software authenticity and integrity are checked before use]
+  - [ID.RA-10, Critical suppliers are assessed before acquisition]
+  - [ID.IM-01, Improvements are identified from evaluations]
+  - [ID.IM-02, Improvements are identified from tests and exercises]
+  - [ID.IM-03, Improvements are identified from day-to-day operations]
+  - [ID.IM-04, Incident response and related plans exist and are improved]
+  - [PR.AA-01, Identities and credentials are managed for users and services]
+  - [PR.AA-02, Identities are proofed and bound to credentials based on context]
+  - [PR.AA-03, "Users, services and hardware are authenticated"]
+  - [PR.AA-04, Identity assertions are protected and verified]
+  - [PR.AA-05, "Access permissions are defined, enforced and reviewed, with least privilege"]
+  - [PR.AA-06, Physical access to assets is managed and enforced by risk]
+  - [PR.AT-01, Personnel receive awareness training for general cyber risk]
+  - [PR.AT-02, People in specialised roles receive role-specific training]
+  - [PR.DS-01, Data at rest is protected]
+  - [PR.DS-02, Data in transit is protected]
+  - [PR.DS-10, Data in use is protected]
+  - [PR.DS-11, "Backups are created, protected, maintained and tested"]
+  - [PR.PS-01, Configuration management practices are applied]
+  - [PR.PS-02, "Software is maintained, replaced and removed according to risk"]
+  - [PR.PS-03, "Hardware is maintained, replaced and removed according to risk"]
+  - [PR.PS-04, Log records are generated and made available for monitoring]
+  - [PR.PS-05, Installation and execution of unauthorised software is prevented]
+  - [PR.PS-06, Secure software development practices are integrated and monitored]
+  - [PR.IR-01, Networks and environments are protected from unauthorised access]
+  - [PR.IR-02, Technology assets are protected from environmental threats]
+  - [PR.IR-03, Resilience mechanisms meet normal and adverse-situation needs]
+  - [PR.IR-04, Enough resource capacity is maintained for availability]
+  - [DE.CM-01, Networks and network services are monitored for adverse events]
+  - [DE.CM-02, The physical environment is monitored for adverse events]
+  - [DE.CM-03, Personnel activity and technology use are monitored for adverse events]
+  - [DE.CM-06, External service provider activity is monitored for adverse events]
+  - [DE.CM-09, "Hardware, software, runtimes and data are monitored for adverse events"]
+  - [DE.AE-02, Potentially adverse events are analysed to understand them]
+  - [DE.AE-03, Information is correlated from multiple sources]
+  - [DE.AE-04, The estimated impact and scope of adverse events are understood]
+  - [DE.AE-06, Information on adverse events reaches authorised staff and tools]
+  - [DE.AE-07, Threat intelligence and context are integrated into analysis]
+  - [DE.AE-08, Incidents are declared when adverse events meet defined criteria]
+  - [RS.MA-01, The incident response plan is executed with relevant third parties]
+  - [RS.MA-02, Incident reports are triaged and validated]
+  - [RS.MA-03, Incidents are categorised and prioritised]
+  - [RS.MA-04, Incidents are escalated or elevated as needed]
+  - [RS.MA-05, Criteria for starting incident recovery are applied]
+  - [RS.AN-03, Analysis establishes what happened and the root cause]
+  - [RS.AN-06, Investigation actions are recorded and their integrity preserved]
+  - [RS.AN-07, Incident data and metadata are collected with integrity preserved]
+  - [RS.AN-08, The magnitude of an incident is estimated and validated]
+  - [RS.CO-02, Internal and external stakeholders are notified of incidents]
+  - [RS.CO-03, Information is shared with designated stakeholders]
+  - [RS.MI-01, Incidents are contained]
+  - [RS.MI-02, Incidents are eradicated]
+  - [RC.RP-01, The recovery part of the incident response plan is executed]
+  - [RC.RP-02, "Recovery actions are selected, scoped, prioritised and performed"]
+  - [RC.RP-03, Backup integrity is verified before restoring]
+  - [RC.RP-04, Critical functions and risk management shape post-incident operations]
+  - [RC.RP-05, Integrity of restored assets is verified and normal status confirmed]
+  - [RC.RP-06, The end of recovery is declared and documented]
+  - [RC.CO-03, Recovery progress is communicated to designated stakeholders]
+  - [RC.CO-04, Public updates on recovery are shared through approved channels]

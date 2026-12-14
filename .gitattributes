@@ -1,0 +1,43 @@
+# =============================================================================
+# REXDR - Git attributes
+#
+# Author  : Rayyan Umair
+# Date    : 2026-06-24
+# Updated : 2026-12-13 - Line endings pinned per file type, so a clone on
+#           Windows still runs on Linux (a CRLF shell script or Dockerfile
+#           fails inside the containers), and lock and generated files are
+#           kept out of diffs.
+# =============================================================================
+
+* text=auto eol=lf
+
+# Must stay LF everywhere: they run inside Linux containers or on the VM
+*.sh          text eol=lf
+*.py          text eol=lf
+Dockerfile    text eol=lf
+*.yml         text eol=lf
+*.yaml        text eol=lf
+*.conf        text eol=lf
+.env.example  text eol=lf
+
+# Windows-only scripts for the validation lab
+*.ps1         text eol=crlf
+*.psm1        text eol=crlf
+*.cmd         text eol=crlf
+*.bat         text eol=crlf
+
+# Binary
+*.png   binary
+*.jpg   binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+*.pdf   binary
+*.zip   binary
+*.duckdb binary
+*.parquet binary
+
+# Generated: hide from diffs and language statistics
+frontend/package-lock.json      linguist-generated=true -diff
+frontend/src/lib/demo-catalog.json linguist-generated=true -diff
+frontend/src/lib/demo-setup.json   linguist-generated=true -diff

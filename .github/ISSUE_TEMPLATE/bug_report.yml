@@ -1,0 +1,38 @@
+# REXDR - Bug report form
+# Author  : Rayyan Umair
+# Purpose : Collects what is needed to reproduce a problem the first time:
+#           version, where it runs, steps, and the relevant log lines.
+name: Bug report
+description: Something in REXDR does not work as documented.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in Administration, under Services, or in `docker compose images`.
+      placeholder: 2.0.0
+    validations: {required: true}
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed with
+      options: [Docker Compose, Docker Compose from release images, Helm]
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The steps, from a page or command a reader can start at.
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: "`docker compose logs --tail 100 <service>`. Remove host names, addresses and anything secret first."
+      render: text

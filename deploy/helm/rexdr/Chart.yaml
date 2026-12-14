@@ -1,0 +1,21 @@
+# =============================================================================
+# REXDR v2 - Helm chart
+# Chart.yaml
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Deploys the REXDR control plane and bridge-networked engines to
+#           Kubernetes. Packet-capture engines (network-flow, dns,
+#           asset-discovery) need host networking on a sensor node and are
+#           enabled per node with sensors.enabled.
+# =============================================================================
+
+apiVersion: v2
+name: rexdr
+description: REXDR continuous control assurance platform
+type: application
+version: 2.0.0
+appVersion: "2.0.0"
+maintainers:
+  - name: Rayyan Umair
+    email: rayyanxumair@gmail.com

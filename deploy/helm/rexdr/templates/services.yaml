@@ -1,0 +1,131 @@
+{{- /*
+REXDR v2 - Helm chart
+services.yaml - Deployment, Service, PVC and PodDisruptionBudget per service
+
+Author  : Rayyan Umair
+Date    : 2026-12-08
+Updated : 2026-12-09 - Every pod mounts /config read-only from the
+          rexdr-config ConfigMap (config.yaml), and restarts when it changes.
+Purpose : Renders every entry in .Values.services. Containers run as a
+          non-root user with a read-only root filesystem and no privilege
+          escalation; only /data (and /keys for the vault) are writable.
+*/ -}}
+{{- range $name, $svc := .Values.services }}
+{{- $stateful := not $svc.stateless }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {app.kubernetes.io/name: {{ $name }}, app.kubernetes.io/part-of: rexdr}
+spec:
+  replicas: {{ $svc.replicas | default 1 }}
+  strategy:
+    type: {{ ternary "Recreate" "RollingUpdate" $stateful }}
+  selector:
+    matchLabels: {app.kubernetes.io/name: {{ $name }}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: {{ $name }}, app.kubernetes.io/part-of: rexdr}
+      annotations: {checksum/config: {{ include "rexdr.configChecksum" $ | quote }}}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $name }}
+          image: "{{ $.Values.global.imageRegistry }}/{{ $svc.image }}:{{ $.Values.global.imageTag }}"
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          ports: [{containerPort: {{ $svc.port }}, name: http}]
+          env:
+            - {name: API_PORT, value: "{{ $svc.port }}"}
+            - {name: ENVIRONMENT, value: "{{ $.Values.global.environment }}"}
+            - {name: REXDR_VERSION, value: "{{ $.Chart.AppVersion }}"}
+            - {name: DATA_DIR, value: /data}
+            - {name: VAULT_URL, value: "http://vault:8011"}
+            - {name: INTEGRATIONS_URL, value: "http://integrations:8017"}
+            {{- range $k, $v := $.Values.env }}
+            - {name: {{ $k }}, value: {{ $v | quote }}}
+            {{- end }}
+          {{- if $svc.secrets }}
+          envFrom:
+            - secretRef: {name: {{ $.Values.global.secretName }}}
+          {{- end }}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources: {{- toYaml $.Values.resources.default | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: config, mountPath: /config, readOnly: true}
+            {{- if $stateful }}
+            - {name: data, mountPath: /data}
+            {{- end }}
+            {{- if $svc.keys }}
+            - {name: keys, mountPath: /keys}
+            {{- end }}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        {{- include "rexdr.configVolume" $ | nindent 8 }}
+        {{- if $stateful }}
+        - {name: data, persistentVolumeClaim: {claimName: {{ $name }}-data}}
+        {{- end }}
+        {{- if $svc.keys }}
+        - {name: keys, persistentVolumeClaim: {claimName: {{ $name }}-keys}}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {app.kubernetes.io/name: {{ $name }}, app.kubernetes.io/part-of: rexdr}
+spec:
+  selector: {app.kubernetes.io/name: {{ $name }}}
+  ports: [{name: http, port: {{ $svc.port }}, targetPort: http}]
+{{- if $stateful }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if $.Values.global.storageClass }}
+  storageClassName: {{ $.Values.global.storageClass }}
+  {{- end }}
+  resources: {requests: {storage: {{ $svc.storage | default "5Gi" }}}}
+{{- end }}
+{{- if $svc.keys }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-keys
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 64Mi}}
+{{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+spec:
+  {{- if $stateful }}
+  maxUnavailable: 1
+  {{- else }}
+  minAvailable: 1
+  {{- end }}
+  selector:
+    matchLabels: {app.kubernetes.io/name: {{ $name }}}
+{{- end }}

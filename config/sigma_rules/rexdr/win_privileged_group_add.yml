@@ -1,0 +1,42 @@
+# =============================================================================
+# rexdr - Detection Content
+# win_privileged_group_add.yml - Sigma rule
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : A member was added to a highly privileged Active Directory group.
+# Contact : rayyanxumair@gmail.com
+# GitHub  : github.com/rayyan-umair/rexdr
+#
+# --- Part of the REXDR v2 platform. ---
+# =============================================================================
+title: Member Added To Privileged Group
+id: 3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7703
+status: stable
+description: Addition to Domain Admins, Enterprise Admins, Schema Admins, Administrators or similar.
+author: Rayyan Umair
+date: 2026-12-08
+tags:
+  - attack.persistence
+  - attack.t1098
+logsource:
+  product: windows
+  service: security
+detection:
+  group_change:
+    event_code:
+      - '4728'
+      - '4732'
+      - '4756'
+  privileged_*:
+    message|contains:
+      - 'Domain Admins'
+      - 'Enterprise Admins'
+      - 'Schema Admins'
+      - 'Administrators'
+      - 'Account Operators'
+      - 'Backup Operators'
+  condition: group_change and 1 of privileged_*
+falsepositives:
+  - Approved changes - mark the detection reviewed to satisfy control test TST-IAM-001
+level: critical

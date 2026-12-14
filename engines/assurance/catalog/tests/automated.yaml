@@ -1,0 +1,145 @@
+# =============================================================================
+# REXDR v2 - Control Library
+# automated.yaml - Continuous automated control tests
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Scheduled checks that turn engine data into pass/fail evidence.
+#           Each test names a check implemented in assurance/checks.py, its
+#           parameters, how often it runs, and the controls it evidences.
+#           Thresholds are parameters, not code, so a customer's own SLAs
+#           (for example a 14-day critical patch window) are a config change.
+#           Detection validation tests (VAL-<code>) are generated from
+#           mappings/detections.yaml and are not listed here.
+# =============================================================================
+
+tests:
+  # -- Asset management --------------------------------------------------------
+  - id: TST-AM-001
+    name: Asset inventory is current
+    check: inventory_freshness
+    params: {max_age_hours: 48}
+    every_minutes: 60
+    controls: [CSF:ID.AM-01, ISO27001:A.5.9, NIST80053:CM-8, SOC2:CC6.1]
+
+  - id: TST-AM-002
+    name: No unknown hosts on the network
+    check: unknown_hosts
+    params: {}
+    every_minutes: 60
+    controls: [CSF:ID.AM-01, CSF:DE.CM-01, ISO27001:A.5.9, ISO27001:A.8.20, NIST80053:CM-8]
+
+  # -- Vulnerability management ------------------------------------------------
+  - id: TST-VM-001
+    name: Critical vulnerabilities are fixed within the patch SLA
+    check: critical_cve_sla
+    params: {min_cvss: 9.0, sla_days: 30}
+    every_minutes: 60
+    controls: [CSF:ID.RA-01, CSF:PR.PS-02, ISO27001:A.8.8, NIST80053:RA-5, NIST80053:SI-2, SOC2:CC7.1, PCI4:6.3.3, PCI4:11.3]
+
+  - id: TST-VM-002
+    name: High vulnerabilities are fixed within the patch SLA
+    check: critical_cve_sla
+    params: {min_cvss: 7.0, max_cvss: 8.9, sla_days: 90}
+    every_minutes: 240
+    controls: [CSF:ID.RA-01, ISO27001:A.8.8, NIST80053:SI-2]
+
+  # -- Logging and monitoring --------------------------------------------------
+  - id: TST-LG-001
+    name: Every Windows target sent security logs recently
+    check: log_source_liveness
+    params: {max_silence_hours: 6}
+    every_minutes: 30
+    controls: [CSF:PR.PS-04, CSF:DE.CM-09, ISO27001:A.8.15, NIST80053:AU-12, PCI4:10.2, PCI4:10.7]
+
+  - id: TST-NM-001
+    name: Network flow capture is active in every zone
+    check: flow_capture_zones
+    params: {max_silence_hours: 2}
+    every_minutes: 30
+    controls: [CSF:DE.CM-01, ISO27001:A.8.16, ISO27001:A.8.20, PCI4:11.5]
+
+  - id: TST-DET-001
+    name: All detection engines are healthy
+    check: engine_health
+    params: {}
+    every_minutes: 15
+    controls: [CSF:DE.CM-01, CSF:DE.CM-09, ISO27001:A.8.16, NIST80053:SI-4, SOC2:CC7.2, PCI4:10.7]
+
+  # -- Identity and access -----------------------------------------------------
+  - id: TST-IAM-001
+    name: Privileged group changes are reviewed
+    check: privileged_group_changes
+    params: {window_days: 7}
+    every_minutes: 60
+    controls: [CSF:PR.AA-05, CSF:ID.RA-07, ISO27001:A.8.2, ISO27001:A.5.18, NIST80053:AC-2, SOC2:CC6.3, PCI4:7.2]
+
+  # -- Incident response -------------------------------------------------------
+  - id: TST-IR-001
+    name: Every critical attack chain has a case and a named approver
+    check: critical_chain_response
+    params: {grace_minutes: 30}
+    every_minutes: 15
+    controls: [CSF:RS.MA-02, CSF:RS.MI-01, CSF:RS.AN-06, ISO27001:A.5.26, ISO27001:A.5.28, NIST80053:IR-4, SOC2:CC7.4, PCI4:12.10]
+
+  - id: TST-IR-002
+    name: Open cases are within their response SLA
+    check: case_sla
+    params: {}
+    every_minutes: 30
+    controls: [CSF:RS.MA-03, CSF:RS.MA-04, ISO27001:A.5.26, NIST80053:IR-5]
+
+  # -- Threat intelligence -----------------------------------------------------
+  - id: TST-TI-001
+    name: Threat intelligence feeds are current
+    check: intel_feed_freshness
+    params: {max_age_hours: 48}
+    every_minutes: 60
+    controls: [CSF:ID.RA-02, CSF:DE.AE-07, ISO27001:A.5.7, NIST80053:PM-16]
+
+  # -- Cloud and identity sources (Phase 4) ------------------------------------
+  - id: TST-CLD-001
+    name: MFA is registered for cloud identities
+    check: cloud_posture
+    params: {field: entra_mfa_registered_pct, op: ">=", value: 98}
+    every_minutes: 240
+    controls: [CSF:PR.AA-03, ISO27001:A.8.5, NIST80053:IA-2, PCI4:8.4]
+
+  - id: TST-CLD-002
+    name: CloudTrail is logging in every region
+    check: cloud_posture
+    params: {field: cloudtrail_multi_region_logging, op: "==", value: true}
+    every_minutes: 240
+    controls: [CSF:PR.PS-04, ISO27001:A.8.15, ISO27001:A.5.23, NIST80053:AU-12]
+
+  - id: TST-CLD-003
+    name: Kubernetes audit events are being received
+    check: cloud_posture
+    params: {field: k8s_audit_receiving, op: "==", value: true}
+    every_minutes: 60
+    controls: [CSF:PR.PS-04, ISO27001:A.8.15]
+
+  # -- REXDR self-assessment (dogfooding) --------------------------------------
+  - id: TST-PLT-001
+    name: The evidence vault chain and checkpoints verify
+    check: vault_integrity
+    params: {}
+    every_minutes: 60
+    controls: [CSF:RS.AN-07, ISO27001:A.5.28, ISO27001:A.5.33, NIST80053:AU-9]
+    self_assessment: true
+
+  - id: TST-PLT-002
+    name: REXDR administrators use MFA and no stale accounts exist
+    check: platform_access
+    params: {stale_days: 90}
+    every_minutes: 60
+    controls: [CSF:PR.AA-01, CSF:PR.AA-03, ISO27001:A.5.16, ISO27001:A.5.18, ISO27001:A.8.5, NIST80053:IA-2, PCI4:8.4]
+    self_assessment: true
+
+  - id: TST-PLT-003
+    name: REXDR platform activity is audit-logged and sealed
+    check: platform_audit_sealed
+    params: {max_age_hours: 2}
+    every_minutes: 60
+    controls: [CSF:PR.PS-04, ISO27001:A.8.15, NIST80053:AU-2, NIST80053:AU-6]
+    self_assessment: true

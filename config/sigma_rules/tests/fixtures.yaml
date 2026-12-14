@@ -1,0 +1,52 @@
+# =============================================================================
+# REXDR v2 - Sigma rule unit tests
+# fixtures.yaml - Must-match and must-not-match events per rule
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Every rule in config/sigma_rules ships with at least one event it
+#           must fire on and one it must stay quiet on. CI runs these through
+#           the real Sigma engine (tests/test_sigma.py); a rule without
+#           fixtures, or a fixture that fails, blocks the release.
+# =============================================================================
+
+3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7701:
+  match:
+    - {event_code: "1102", message: "The audit log was cleared. Subject: CORP\\jdoe"}
+  no_match:
+    - {event_code: "104", message: "The System log file was cleared."}
+
+3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7702:
+  match:
+    - {event_code: "7045", message: "Service Name: updater Image Path: C:\\Users\\bob\\AppData\\Local\\Temp\\u.exe"}
+    - {event_code: "4697", message: "Service File Name: powershell -nop -w hidden -c iex"}
+  no_match:
+    - {event_code: "7045", message: "Service Name: Spooler Image Path: C:\\Program Files\\Vendor\\svc.exe"}
+    - {event_code: "7045", message: "Image Path: C:\\Program Files\\Tools\\Temp\\agent.exe"}
+
+3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7703:
+  match:
+    - {event_code: "4728", message: "A member was added to a security-enabled global group. Group Name: Domain Admins"}
+  no_match:
+    - {event_code: "4728", message: "A member was added. Group Name: Marketing"}
+    - {event_code: "4624", message: "Domain Admins member logged on"}
+
+3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7704:
+  match:
+    - {event_code: "4769", message: "Service Name: svc_sql  Ticket Encryption Type: 0x17"}
+  no_match:
+    - {event_code: "4769", message: "Service Name: FILESRV01$  Ticket Encryption Type: 0x17"}
+    - {event_code: "4769", message: "Service Name: svc_sql  Ticket Encryption Type: 0x12"}
+
+3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7705:
+  match:
+    - {event_code: "4719", message: "System audit policy was changed. Changes: Success removed"}
+  no_match:
+    - {event_code: "4719", message: "System audit policy was changed. Changes: Success added"}
+
+3f1b6f7e-1c2d-4e8a-9b71-0a5d2c1e7706:
+  match:
+    - {event_code: "4688", message: "New Process Name: powershell.exe Command Line: powershell /enc SQBFAFgA"}
+    - {event_code: "4688", message: "pwsh -EncodedCommand ZQBjAGgAbwA="}
+  no_match:
+    - {event_code: "4688", message: "powershell -File C:\\scripts\\backup.ps1"}

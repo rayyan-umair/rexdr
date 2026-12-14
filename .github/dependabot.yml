@@ -1,0 +1,27 @@
+# =============================================================================
+# REXDR v2 - Dependency updates
+# dependabot.yml
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-13
+# Purpose : Opens a pull request each week when a Python, npm, Docker base
+#           image or GitHub Action dependency has an update. CI runs on each
+#           one, so an update merges only when the whole stack still passes.
+# =============================================================================
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups: {actions: {patterns: ["*"]}}
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: {interval: weekly}
+    groups: {minor-and-patch: {update-types: [minor, patch]}}
+  - package-ecosystem: pip
+    directories: ["/core-shared", "/engines/*"]
+    schedule: {interval: weekly}
+    groups: {minor-and-patch: {update-types: [minor, patch]}}
+  - package-ecosystem: docker
+    directories: ["/core-shared", "/engines/*", "/frontend"]
+    schedule: {interval: weekly}

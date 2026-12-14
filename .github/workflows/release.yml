@@ -1,0 +1,112 @@
+# =============================================================================
+# REXDR v2 - Signed releases
+# release.yml
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : On a version tag, build every image, scan it, attach an SBOM,
+#           and sign image and SBOM with Sigstore cosign (keyless, OIDC).
+#           Operators verify before deploying with scripts/verify_release.sh;
+#           an unsigned or tampered image is refused.
+# Updated : 2026-12-13 - The setup service image (rexdr-setup).
+# Updated : 2026-12-13 - The console image (rexdr-frontend) is released too.
+#           Each image is scanned BEFORE it is pushed, so a failing scan
+#           publishes nothing. Any vX.Y.Z tag releases; a tag with a suffix
+#           (v2.1.0-rc.1) is marked a pre-release. A last job creates the
+#           GitHub Release page: notes from CHANGELOG.md, plus the Compose
+#           release file and the verification script as downloads.
+# =============================================================================
+
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write          # keyless signing
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        service: [entity_store, windows_event, network_flow, siem, dns, identity, response, asset_discovery,
+                  vulnerability, gateway, vault, assurance, validation, cloud_sources, intel, ai_gateway, integrations,
+                  setup, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: sigstore/cosign-installer@v3
+      - uses: docker/login-action@v3
+        with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
+      - name: Build
+        id: build
+        run: |
+          svc="${{ matrix.service }}"
+          name=rexdr-$(echo "$svc" | tr '_' '-')
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          image="ghcr.io/$owner/$name:${GITHUB_REF_NAME#v}"
+          if [ "$svc" = frontend ]; then context=frontend; else
+            docker build -t rexdr-base:2.0.0 core-shared
+            context="engines/$svc"
+          fi
+          docker build --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+                       --label "org.opencontainers.image.version=${GITHUB_REF_NAME#v}" -t "$image" "$context"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: Scan (before anything is published)
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: "${{ steps.build.outputs.image }}"
+          severity: "CRITICAL,HIGH"
+          exit-code: "1"
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+      - name: Push
+        id: push
+        run: |
+          docker push "${{ steps.build.outputs.image }}"
+          echo "digest=$(docker inspect --format='{{index .RepoDigests 0}}' "${{ steps.build.outputs.image }}")" >> "$GITHUB_OUTPUT"
+      - name: SBOM
+        uses: anchore/sbom-action@v0
+        with: {image: "${{ steps.push.outputs.digest }}", format: cyclonedx-json, output-file: sbom.cdx.json}
+      - name: Sign image and attest SBOM
+        run: |
+          cosign sign --yes "${{ steps.push.outputs.digest }}"
+          cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "${{ steps.push.outputs.digest }}"
+
+  github-release:
+    needs: images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # the section under "## [<version>]", up to the next "## ["
+          notes() { awk -v v="$1" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md; }
+          notes "$version" > notes.md
+          # a release candidate (2.1.0-rc.1) may use the section of the version it leads to
+          [ -s notes.md ] || notes "${version%%-*}" > notes.md
+          if [ ! -s notes.md ]; then
+            echo "CHANGELOG.md has no section for $version. Add '## [$version] - <date>' and tag again." >&2
+            exit 1
+          fi
+          {
+            echo
+            echo "### Verify before you deploy"
+            echo '```bash'
+            echo "bash verify_release.sh $version ${{ github.repository_owner }} ${{ github.event.repository.name }}"
+            echo '```'
+          } >> notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: REXDR ${{ github.ref_name }}
+          body_path: notes.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            docker-compose.release.yml
+            scripts/verify_release.sh

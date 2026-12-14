@@ -1,0 +1,80 @@
+{{- /*
+REXDR v2 - Helm chart
+ingress.yaml - Authenticated ingress and network policy
+
+Author  : Rayyan Umair
+Date    : 2026-12-08
+Purpose : Mirrors the nginx gateway: every /api/ path is checked against
+          the REXDR gateway with ingress-nginx's external auth, sign-in and
+          the vault public key stay open. A default-deny NetworkPolicy lets
+          REXDR pods talk only to each other and to the ingress controller.
+*/ -}}
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rexdr
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "http://gateway.{{ .Release.Namespace }}.svc.cluster.local:8010/auth/verify"
+    nginx.ingress.kubernetes.io/auth-response-headers: "X-REXDR-User,X-REXDR-Role,X-REXDR-Tenant"
+    nginx.ingress.kubernetes.io/auth-snippet: |
+      proxy_set_header X-Original-URI $request_uri;
+      proxy_set_header X-Original-Method $request_method;
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts: [{{ .Values.ingress.host }}]
+      secretName: {{ .Values.ingress.tlsSecretName }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          {{- range $path, $svc := dict "assurance" "assurance" "vault" "vault" "gateway" "gateway" "response" "response" "validation" "validation" "intel" "intel" "cloud-sources" "cloud-sources" "ai" "ai-gateway" "integrations" "integrations" "siem" "siem" "identity" "identity" "windows-event" "windows-event" "vulnerability" "vulnerability" }}
+          - path: /api/{{ $path }}(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend: {service: {name: {{ $svc }}, port: {name: http}}}
+          {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rexdr-public
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts: [{{ .Values.ingress.host }}]
+      secretName: {{ .Values.ingress.tlsSecretName }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - path: /api/gateway(/)(auth/login|auth/logout|sso/.*)
+            pathType: ImplementationSpecific
+            backend: {service: {name: gateway, port: {name: http}}}
+          - path: /api/vault(/)(public-key)
+            pathType: ImplementationSpecific
+            backend: {service: {name: vault, port: {name: http}}}
+          - path: /()(.*)
+            pathType: ImplementationSpecific
+            backend: {service: {name: frontend, port: {name: http}}}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rexdr-default-deny
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/part-of: rexdr}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/part-of: rexdr}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: ingress-nginx}

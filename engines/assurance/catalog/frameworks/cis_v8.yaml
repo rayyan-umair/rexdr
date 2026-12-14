@@ -1,0 +1,27 @@
+# =============================================================================
+# REXDR v2 - Control Library
+# cis_v8.yaml - CIS Critical Security Controls v8 (licence-gated)
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Placeholder that keeps CIS mappings in the product structure
+#           without shipping CIS content. Commercial use of the CIS
+#           Controls requires a CIS SecureSuite Product Vendor membership.
+#           Once licensed, place the licensed safeguard list in
+#           config/licensed/cis_v8_safeguards.yaml and set CIS_LICENSED=true;
+#           the loader merges it here. Until then this framework stays
+#           hidden and no CIS text or titles are distributed.
+# =============================================================================
+
+framework:
+  id: CIS8
+  name: CIS Critical Security Controls
+  version: "8"
+  publisher: Center for Internet Security
+  licence: Requires CIS SecureSuite Product Vendor membership for commercial use
+  requires_licence: true
+  licensed_content: /config/licensed/cis_v8_safeguards.yaml
+  default_enabled: false
+
+groups: {}
+controls: []

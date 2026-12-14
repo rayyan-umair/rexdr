@@ -1,0 +1,18 @@
+# =============================================================================
+# REXDR - Frontend
+# .dockerignore
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-09
+# Purpose : Keeps the host's dependencies, build output and test results out
+#           of the image build context. The image installs and builds its own.
+# =============================================================================
+node_modules
+dist
+dist-preview
+e2e
+e2e-results
+e2e-report
+playwright.config.js
+.vite
+*.log

@@ -1,0 +1,36 @@
+# =============================================================================
+# rexdr - Incident Response Orchestration Engine
+# exfiltration_chain.yaml - Response playbook
+#
+# Author  : Rayyan Umair
+# Date    : 2026-06-18
+# Updated : 2026-12-08 - REXDR v2: any containment action listed here now
+#           waits for a responder's approval; log_only and alert_administrator
+#           run immediately.
+# Purpose : Responds to a staged exfiltration chain.
+#           Matches attack chains by detection code, ATT&CK technique
+#           and minimum severity, then lists the actions to take.
+# Contact : rayyanxumair@gmail.com
+# GitHub  : github.com/rayyan-umair/rexdr
+#
+# --- Part of the REXDR platform. ---
+# =============================================================================
+
+playbook_id: exfiltration_chain_response
+name: Exfiltration Chain Containment
+
+match:
+  detection_codes:
+    - STRIKE-003
+    - STRIKE-005
+    - DNS-003
+  mitre_techniques:
+    - T1041
+    - T1071.004
+  min_severity: critical
+
+actions:
+  - type: disable_ad_account
+  - type: revoke_kerberos_tickets
+  - type: alert_administrator
+    message: "Cross-engine exfiltration chain detected and contained. Account access revoked pending investigation."

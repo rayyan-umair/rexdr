@@ -1,0 +1,32 @@
+# =============================================================================
+# rexdr - Incident Response Orchestration Engine
+# port_scan.yaml - Response playbook
+#
+# Author  : Rayyan Umair
+# Date    : 2026-06-18
+# Updated : 2026-12-08 - REXDR v2: any containment action listed here now
+#           waits for a responder's approval; log_only and alert_administrator
+#           run immediately.
+# Purpose : Responds to internal port scanning.
+#           Matches attack chains by detection code, ATT&CK technique
+#           and minimum severity, then lists the actions to take.
+# Contact : rayyanxumair@gmail.com
+# GitHub  : github.com/rayyan-umair/rexdr
+#
+# --- Part of the REXDR platform. ---
+# =============================================================================
+
+playbook_id: port_scan_response
+name: Port Scan Investigation
+
+match:
+  detection_codes:
+    - STRIKE-001
+  mitre_techniques:
+    - T1046
+  min_severity: high
+
+actions:
+  - type: log_only
+  - type: alert_administrator
+    message: "Port scan reconnaissance detected from internal host. Manual investigation recommended."

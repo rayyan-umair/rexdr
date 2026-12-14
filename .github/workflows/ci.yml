@@ -1,0 +1,169 @@
+# =============================================================================
+# REXDR v2 - Continuous integration
+# ci.yml
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-08
+# Purpose : Every push and pull request: lint, the full test suite (vault
+#           tamper tests, gateway auth, control engine, every Sigma rule
+#           against its fixtures, validation safety gates), dependency
+#           vulnerability scans, secret scanning, an SBOM, and a production
+#           frontend build. A failing Sigma fixture blocks the merge.
+# Updated : 2026-12-14 - A Go job formats, vets and builds both WinRM collectors.
+# Updated : 2026-12-09 - Three more jobs, so a broken build, a broken chart
+#           or a broken console is caught here and not on someone's server:
+#             helm   - lint, render with kubeconform schema checks, and a
+#                      server-side dry-run install into a throwaway kind
+#                      cluster;
+#             stack  - builds every image, starts the whole platform with
+#                      Docker Compose, waits for every health check, runs the
+#                      acceptance smoke test, seeds the sample organisation
+#                      and runs the console end-to-end suite through nginx.
+#                      Logs, the smoke report and the Playwright report are
+#                      kept as artifacts when anything fails.
+# =============================================================================
+
+name: ci
+
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - name: Install
+        run: |
+          pip install -e core-shared
+          pip install pytest ruff pip-audit reportlab sqlglot python-multipart pywinrm boto3 ldap3 websockets
+      - name: Lint
+        run: ruff check engines core-shared scripts tests
+      - name: Tests (including Sigma rule fixtures)
+        run: pytest -q tests
+      - name: Demo data matches the backend (control catalog and setup registry)
+        run: |
+          python scripts/build_demo_catalog.py
+          git diff --exit-code -- frontend/src/lib/demo-catalog.json frontend/src/lib/demo-setup.json
+      - name: Dependency audit
+        run: pip-audit --strict --progress-spinner off -r engines/assurance/requirements.txt -r engines/validation/requirements.txt
+
+  go:
+    name: Go collectors (format, vet, build)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: {module: [engines/windows_event/harvester, engines/identity/collector]}
+    defaults: {run: {working-directory: "${{ matrix.module }}"}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.24", cache-dependency-path: "${{ matrix.module }}/go.sum"}
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go build -o /dev/null .
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: frontend}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "20", cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - run: npm ci
+      - run: npm run build
+      - run: npm audit --audit-level=high --omit=dev
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+      - name: SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0
+        with: {path: ., format: cyclonedx-json, artifact-name: rexdr-sbom.cdx.json}
+
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with: {version: v3.16.3}
+      - name: Lint
+        run: helm lint deploy/helm/rexdr --strict
+      - name: Render (defaults, and with sensors on)
+        run: |
+          helm template rexdr deploy/helm/rexdr --namespace rexdr > rendered.yaml
+          helm template rexdr deploy/helm/rexdr --namespace rexdr --set sensors.enabled=true > rendered-sensors.yaml
+      - name: Schema check (kubeconform)
+        run: |
+          curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          ./kubeconform -strict -summary -kubernetes-version 1.30.0 rendered.yaml rendered-sensors.yaml
+      - uses: helm/kind-action@v1
+        with: {cluster_name: rexdr-ci}
+      - name: Dry-run install against a real API server
+        run: |
+          kubectl create namespace rexdr
+          helm install rexdr deploy/helm/rexdr --namespace rexdr --dry-run=server --set ingress.enabled=false
+
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: [python, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "20", cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - name: Secrets and configuration (test values)
+        run: |
+          pip install cryptography pyyaml
+          python3 scripts/generate_secrets.py --hostname localhost
+          cp config/targets.yaml.example config/targets.yaml
+          cp config/zones.yaml.example config/zones.yaml
+          sed -i "s|^CAPTURE_INTERFACE=.*|CAPTURE_INTERFACE=$(ip -o -4 route show to default | awk '{print $5}')|; s|^PUBLIC_URL=.*|PUBLIC_URL=https://localhost|" .env
+      - name: Build images
+        run: |
+          bash scripts/prepare_build.sh
+          docker compose --profile sample build
+      - name: Start the platform
+        run: |
+          docker compose up -d
+          docker compose --profile sample up -d sample-world
+      - name: Wait for every health check
+        run: bash scripts/wait_for_stack.sh 900
+      - name: Acceptance smoke test
+        run: python3 scripts/smoke_test.py --url https://localhost --insecure --compose --json smoke-report.json
+      - name: Seed the sample organisation
+        run: python3 scripts/seed_sample_data.py --url https://localhost --insecure
+      - name: Console end-to-end tests
+        working-directory: frontend
+        env: {REXDR_URL: "https://localhost", REXDR_STATE: "../.rexdr-smoke.json", CI: "true"}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - name: Collect logs
+        if: failure()
+        run: docker compose --profile sample logs --no-color --timestamps > compose.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stack-results
+          path: |
+            smoke-report.json
+            compose.log
+            frontend/e2e-report/
+            frontend/e2e-results/
+          if-no-files-found: ignore
