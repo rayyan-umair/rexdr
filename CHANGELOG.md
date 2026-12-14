@@ -46,6 +46,8 @@ REXDR becomes a continuous control assurance platform: detections, response and 
 - The gateway self-assessment (which names administrators without MFA) is limited to administrators, GRC leads and auditors.
 
 ### Changed (first CI run on GitHub, 2026-12-14)
+- The identity engine's directory snapshot runs off its event loop, and every LDAP connection times out (10 s to connect, 30 s for an answer). An unreachable domain controller used to freeze the whole engine and fail its health check, which is what stopped the first CI stack run.
+- Domain controllers are chosen by the role the setup wizard records, not only by "DC" in the server name.
 - React Router 7.18.7, for advisories published against React Router 6 (open redirect, ReDoS).
 - CI scans for secrets with the gitleaks CLI and `.gitleaks.toml`, since the gitleaks action needs a paid licence for organisation repositories; the Python job installs `uvicorn`, which the setup and sample-world tests need.
 

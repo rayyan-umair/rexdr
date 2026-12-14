@@ -9,6 +9,8 @@ Purpose : An installer may type the service account as CORP\\svc-rexdr,
           DOMAIN\\name; an LDAP simple bind against Active Directory wants
           name@domain. Every engine and the setup wizard's tests convert
           through here, so the same account works everywhere it is used.
+          is_domain_controller() decides which targets are domain
+          controllers the same way everywhere.
 Contact : rayyanxumair@gmail.com
 GitHub  : github.com/rayyan-umair/rexdr
 
@@ -32,3 +34,12 @@ def winrm_user(user: str, domain: str) -> str:
     if BACKSLASH in user or "@" in user or not domain:
         return user
     return f"{domain.strip('.')}{BACKSLASH}{user}"
+
+
+def is_domain_controller(target: dict) -> bool:
+    """A target is a domain controller when its role says so (the setup wizard writes
+    role), or, in older target files without a role, when its name contains "DC"."""
+    role = target.get("role")
+    if role:
+        return role == "domain_controller"
+    return "DC" in str(target.get("name", "")).upper()

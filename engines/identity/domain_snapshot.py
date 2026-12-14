@@ -4,6 +4,8 @@ domain_snapshot.py - Domain group membership snapshot engine
 
 Author  : Rayyan Umair
 Date    : 2026-06-18
+Updated : 2026-12-14 - LDAP connections time out (10 s to connect, 30 s for
+          an answer) instead of hanging.
 Updated : 2026-12-14 - The directory account is written name@domain however
           it was entered (rexdr_core.accounts).
 Updated : 2026-08-01 - Added enumerate_computers(). The engine could see
@@ -38,6 +40,10 @@ from ldap3 import Server, Connection, ALL, SUBTREE
 # -- Internal ----------------------------------------------------------------
 from identity.config import settings
 from rexdr_core.accounts import directory_user
+
+# An unreachable domain controller must fail fast, never hang the engine
+LDAP_CONNECT_TIMEOUT = 10
+LDAP_RECEIVE_TIMEOUT = 30
 from identity.database import IdentityDatabase
 
 # ============================================================================
@@ -104,6 +110,7 @@ class DomainSnapshotEngine:
             port=settings.ldap_port,
             use_ssl=settings.ldap_use_ssl,
             get_info=ALL,
+            connect_timeout=LDAP_CONNECT_TIMEOUT,
         )
         conn = Connection(
             server,
@@ -111,6 +118,7 @@ class DomainSnapshotEngine:
             password=settings.winrm_password,
             auto_bind=True,
             auto_referrals=False,
+            receive_timeout=LDAP_RECEIVE_TIMEOUT,
         )
         return conn
 

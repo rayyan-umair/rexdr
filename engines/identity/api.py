@@ -5,7 +5,8 @@ api.py - FastAPI REST and WebSocket API for the Identity engine
 Author  : Rayyan Umair
 Date    : 2026-06-18
 Updated : 2026-12-14 - The directory account is written name@domain however
-          it was entered (rexdr_core.accounts).
+          it was entered (rexdr_core.accounts); LDAP calls time out instead
+          of hanging; domain controllers are chosen by role.
 Updated : 2026-12-08 - REXDR v2: every route now needs a session or the
           internal service token (ServiceAuthMiddleware); only /health and
           /info stay public.
@@ -37,7 +38,8 @@ from ldap3 import Server, Connection, ALL, MODIFY_REPLACE
 from pydantic import BaseModel
 
 # -- Internal ----------------------------------------------------------------
-from rexdr_core.accounts import directory_user
+from rexdr_core.accounts import directory_user, is_domain_controller
+from identity.domain_snapshot import LDAP_CONNECT_TIMEOUT, LDAP_RECEIVE_TIMEOUT
 from rexdr_core.identity import METADATA, VERSION, EngineID
 from rexdr_core.security import ServiceAuthMiddleware, require_internal
 from rexdr_core.schemas import AlertSeverity, DetectionStatus
@@ -139,7 +141,7 @@ def _load_dc_targets() -> list[str]:
     targets = data.get("targets", [])
     return [
         t["ip"] for t in targets
-        if t.get("enabled") and "DC" in t.get("name", "").upper()
+        if t.get("enabled", True) and is_domain_controller(t)
     ]
 
 
@@ -292,6 +294,7 @@ def create_app(db: IdentityDatabase) -> FastAPI:
                 port=settings.ldap_port,
                 use_ssl=settings.ldap_use_ssl,
                 get_info=ALL,
+                connect_timeout=LDAP_CONNECT_TIMEOUT,
             )
             conn = Connection(
                 server,
@@ -299,6 +302,7 @@ def create_app(db: IdentityDatabase) -> FastAPI:
                 password=settings.winrm_password,
                 auto_bind=True,
                 auto_referrals=False,
+                receive_timeout=LDAP_RECEIVE_TIMEOUT,
             )
 
             search_filter = f"(&(objectClass=user)(sAMAccountName={request.username}))"
@@ -352,6 +356,7 @@ def create_app(db: IdentityDatabase) -> FastAPI:
                 port=settings.ldap_port,
                 use_ssl=settings.ldap_use_ssl,
                 get_info=ALL,
+                connect_timeout=LDAP_CONNECT_TIMEOUT,
             )
             conn = Connection(
                 server,
@@ -359,6 +364,7 @@ def create_app(db: IdentityDatabase) -> FastAPI:
                 password=settings.winrm_password,
                 auto_bind=True,
                 auto_referrals=False,
+                receive_timeout=LDAP_RECEIVE_TIMEOUT,
             )
 
             search_filter = f"(&(objectClass=user)(sAMAccountName={request.username}))"
@@ -415,13 +421,14 @@ def create_app(db: IdentityDatabase) -> FastAPI:
             raise HTTPException(status_code=503, detail="No domain controller targets configured.")
 
         try:
-            server = Server(targets[0], port=636, use_ssl=True, get_info=ALL)
+            server = Server(targets[0], port=636, use_ssl=True, get_info=ALL, connect_timeout=LDAP_CONNECT_TIMEOUT)
             conn = Connection(
                 server,
                 user=directory_user(settings.winrm_username, settings.ldap_domain),
                 password=settings.winrm_password,
                 auto_bind=True,
                 auto_referrals=False,
+                receive_timeout=LDAP_RECEIVE_TIMEOUT,
             )
 
             search_filter = f"(&(objectClass=user)(sAMAccountName={request.username}))"

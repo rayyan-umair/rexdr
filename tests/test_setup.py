@@ -296,3 +296,11 @@ def test_account_formats_for_winrm_and_the_directory():
     assert probes.directory_user("svc@corp.example", "corp.example") == "svc@corp.example"
     assert probes.winrm_user("svc-rexdr", "corp.example") == "corp.example\\svc-rexdr"
     assert probes.winrm_user("CORP\\svc-rexdr", "corp.example") == "CORP\\svc-rexdr"
+
+
+def test_domain_controllers_are_chosen_by_role_then_name():
+    from rexdr_core.accounts import is_domain_controller
+    assert is_domain_controller({"name": "NWCU-AD01", "role": "domain_controller"})   # the wizard's way
+    assert not is_domain_controller({"name": "DC-FILES", "role": "server"})           # role wins over name
+    assert is_domain_controller({"name": "DC01"})                                     # older files: by name
+    assert not is_domain_controller({"name": "SQL01"})

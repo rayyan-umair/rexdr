@@ -4,6 +4,9 @@ main.py - Engine entry point and intelligence pipeline
 
 Author  : Rayyan Umair
 Date    : 2026-06-18
+Updated : 2026-12-14 - The domain snapshot runs off the event loop, so a slow or
+          unreachable domain controller no longer freezes the API (or fails
+          its health check); domain controllers are chosen by role.
 Updated : 2026-12-08 - REXDR v2: starts the shared hot/cold retention job.
 Updated : 2026-08-01 - normalize_ad_event() now canonicalises the username
           before the payload is built. Detections derive entity_id from this
@@ -43,6 +46,7 @@ import zmq
 import zmq.asyncio
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.accounts import is_domain_controller
 from rexdr_core.retention import retention_loop
 from rexdr_core.entity_store_client import EntityStoreClient
 from rexdr_core.identity import ENGINE_ZMQ_TOPICS, EngineID
@@ -219,8 +223,10 @@ async def _snapshot_cycle() -> None:
         return
 
     for target_ip in targets:
-        snapshot_engine.enumerate_computers(target_ip)
-        diffs = snapshot_engine.take_snapshot(target_ip)
+        # LDAP is blocking: run it off the event loop so the API (and its
+        # health check) keeps answering while a domain controller is slow
+        await asyncio.to_thread(snapshot_engine.enumerate_computers, target_ip)
+        diffs = await asyncio.to_thread(snapshot_engine.take_snapshot, target_ip)
 
         for diff in diffs:
             detections = detector.run_group_diff(diff)
@@ -242,7 +248,7 @@ def _load_dc_targets() -> list[str]:
     targets = data.get("targets", [])
     return [
         t["ip"] for t in targets
-        if t.get("enabled") and "DC" in t.get("name", "").upper()
+        if t.get("enabled", True) and is_domain_controller(t)
     ]
 
 
