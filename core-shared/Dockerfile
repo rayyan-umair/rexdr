@@ -16,7 +16,7 @@
 #           source here makes that failure structurally impossible.
 # =============================================================================
 
-FROM python:3.11-slim
+FROM python:3.13-slim
 
 LABEL maintainer="Rayyan Umair <rayyanxumair@gmail.com>"
 LABEL description="REXDR shared core library base image"
