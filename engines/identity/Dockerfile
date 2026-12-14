@@ -9,7 +9,7 @@
 # Stage 2 : Python intelligence layer with rexdr_core wheel installed
 # =============================================================================
 
-FROM golang:1.21-alpine AS collector-builder
+FROM golang:1.25-alpine AS collector-builder
 
 WORKDIR /build
 COPY collector/go.mod collector/go.sum ./
