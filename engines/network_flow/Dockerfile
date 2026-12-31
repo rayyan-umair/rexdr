@@ -23,7 +23,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# The build tools go once everything is installed: nothing here needs them to run,
+# and pip carries its own old copy of setuptools, which the release scan refuses.
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y build pyproject_hooks setuptools wheel pip
 
 COPY . ./network_flow
 COPY intel/known_bad.txt /app/intel/known_bad.txt

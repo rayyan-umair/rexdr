@@ -44,7 +44,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install engine dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# The build tools go once everything is installed: nothing here needs them to run,
+# and pip carries its own old copy of setuptools, which the release scan refuses.
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y build pyproject_hooks setuptools wheel pip
 
 # Copy Go harvester binary from builder stage
 COPY --from=harvester-builder /build/rexdr-harvester /usr/local/bin/rexdr-harvester

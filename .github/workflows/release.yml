@@ -36,7 +36,7 @@ jobs:
   images:
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: true
+      fail-fast: false        # scan every image, so one run shows every finding; the release page still needs all of them
       matrix:
         service: [entity_store, windows_event, network_flow, siem, dns, identity, response, asset_discovery,
                   vulnerability, gateway, vault, assurance, validation, cloud_sources, intel, ai_gateway, integrations,

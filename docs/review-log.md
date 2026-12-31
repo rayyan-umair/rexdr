@@ -25,7 +25,7 @@ What each review before v2.0.0 found, newest first. Every defect here was fixed 
 ### Fixed
 
 - The release workflow named an image scanner tag that no longer exists. Every GitHub action is now pinned to a commit.
-- The base image shipped old `pip`, `setuptools` and `wheel` with known vulnerabilities, which the release scan would have refused. They and the system packages are updated when the image is built.
+- The base image shipped old `pip`, `setuptools` and `wheel` with known vulnerabilities, which the release scan would have refused. They and the system packages are updated when the image is built, and the finished service images carry none of these build tools.
 - `POST /siem/replay` read a folder that nothing could write to and reported an empty result. It reads `config/replay/` and answers 404 when the file is missing.
 - The lab script did not create the account REXDR collects with, or audit several events the detections read.
 
