@@ -50,12 +50,12 @@ class IdentitySettings(BaseEngineSettings):
     )
 
     winrm_username: str = Field(
-        ...,
+        default="",
         description="Domain admin username for WinRM authentication.",
     )
 
     winrm_password: str = Field(
-        ...,
+        default="",
         description="Password for WinRM authentication.",
     )
 
@@ -67,12 +67,12 @@ class IdentitySettings(BaseEngineSettings):
     # -------------------------------------------------------------------------
 
     ldap_base_dn: str = Field(
-        ...,
+        default="",
         description="LDAP base distinguished name, e.g. DC=corp,DC=local",
     )
 
     ldap_domain: str = Field(
-        ...,
+        default="",
         description="Active Directory domain name, e.g. corp.local",
     )
 

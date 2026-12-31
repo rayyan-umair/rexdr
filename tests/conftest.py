@@ -38,7 +38,11 @@ os.environ.setdefault("INTERNAL_TOKEN", "test-internal-token-not-for-production"
 # /data cannot be created, such as GitHub's runners).
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="rexdr-tests-")
 
-for path in (ROOT / "core-shared", ROOT / "engines", ROOT / "engines" / "dns"):
+# The DNS image installs engines/dns/brain as the package "dns"
+packages = Path(tempfile.mkdtemp(prefix="rexdr-packages-"))
+(packages / "dns").symlink_to(ROOT / "engines" / "dns" / "brain", target_is_directory=True)
+
+for path in (ROOT / "core-shared", ROOT / "engines", ROOT / "engines" / "dns", packages):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 

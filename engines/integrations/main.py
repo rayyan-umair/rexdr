@@ -42,7 +42,7 @@ from typing import Any
 import httpx
 import uvicorn
 from cryptography.fernet import Fernet
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 # -- Internal ----------------------------------------------------------------
@@ -294,10 +294,10 @@ def create_app():
             return {"ok": False, "detail": f"{type(e).__name__}: {e}"[:500]}
 
     @app.get("/deliveries", tags=["Channels"])
-    async def deliveries(limit: int = 100, principal: Principal = Depends(require_roles(Role.GRC))) -> dict:
+    async def deliveries(limit: int = Query(100, ge=1, le=1000), principal: Principal = Depends(require_roles(Role.GRC))) -> dict:
         return {"deliveries": db.query_dicts(
             "SELECT d.* EXCLUDE (tenant_id) FROM deliveries d JOIN channels c USING (channel_id) "
-            "WHERE c.tenant_id = ? ORDER BY d.ts DESC LIMIT ?", [principal.tenant_id, min(limit, 1000)])}
+            "WHERE c.tenant_id = ? ORDER BY d.ts DESC LIMIT ?", [principal.tenant_id, limit])}
 
     return app
 

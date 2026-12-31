@@ -29,6 +29,7 @@ GitHub  : github.com/rayyan-umair/rexdr
 import logging
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.accounts import normalize_username
 from rexdr_core.formula import severity_to_contribution
 from rexdr_core.identity import EngineID
 from rexdr_core.schemas import (
@@ -57,6 +58,9 @@ class WindowsEventDetections:
 
     def __init__(self, db: WindowsEventDatabase) -> None:
         self.db = db
+        # REXDR's own collector signs in to every server over NTLM once a minute,
+        # which is exactly what LC-002 and LC-003 look for.
+        self.own_account = normalize_username(settings.winrm_username)
 
     def run(
         self,
@@ -112,6 +116,7 @@ class WindowsEventDetections:
 
         failed_count = self.db.get_recent_failed_logons(
             source_ip=source,
+            until=payload.timestamp,
             window_minutes=settings.brute_force_window_minutes,
         )
 
@@ -181,18 +186,11 @@ class WindowsEventDetections:
         if not is_ntlm_network_logon:
             return None
 
+        # The normalizer already returns no username for computer and built-in accounts
         username = payload.username
         source   = payload.source_ip or payload.source_host
 
-        if not username or not source:
-            return None
-
-        # Skip machine accounts - they legitimately use NTLM
-        if username.endswith("$"):
-            return None
-
-        # Skip known service accounts pattern
-        if username.lower() in ("anonymous logon", "local service", "network service"):
+        if not username or not source or username == self.own_account:
             return None
 
         return Detection(
@@ -235,7 +233,7 @@ class WindowsEventDetections:
             return None
 
         username = payload.username
-        if not username or username.endswith("$"):
+        if not username or username == self.own_account:
             return None
 
         destination = payload.destination_host
@@ -244,6 +242,7 @@ class WindowsEventDetections:
 
         recent_hosts = self.db.get_recent_logon_hosts(
             username=username,
+            until=payload.timestamp,
             window_minutes=settings.lateral_movement_window_minutes,
         )
 
@@ -305,12 +304,17 @@ class WindowsEventDetections:
         if payload.event_type not in privilege_event_types:
             return None
 
+        # A change made by the built-in SYSTEM account has no username: report the host
         username = payload.username
-        if not username:
+        subject = username or payload.destination_host
+        if not subject or (not username and payload.event_type == "special_privilege_logon"):
             return None
 
-        # Skip machine accounts
-        if username.endswith("$"):
+        # Windows writes 4672 at every sign-in by an administrator. The signal is
+        # an account receiving those rights for the first time.
+        first_time = payload.event_type == "special_privilege_logon"
+        if first_time and (username == self.own_account
+                           or self.db.count_events(username, "special_privilege_logon") > 1):
             return None
 
         raw        = payload.raw_data or {}
@@ -328,7 +332,8 @@ class WindowsEventDetections:
             g in group_name.lower() for g in high_value_groups
         ) if group_name else False
 
-        severity = AlertSeverity.CRITICAL if involves_high_value else AlertSeverity.HIGH
+        severity = (AlertSeverity.CRITICAL if involves_high_value
+                    else AlertSeverity.MEDIUM if first_time else AlertSeverity.HIGH)
 
         group_info = f" Target group: {group_name}." if group_name else ""
 
@@ -338,14 +343,14 @@ class WindowsEventDetections:
             severity         = severity,
             title            = "Privilege Escalation Detected",
             description      = (
-                f"Privilege escalation indicator detected for user {username}. "
+                f"Privilege escalation indicator detected for {username or 'the SYSTEM account'}. "
                 f"Event type: {payload.event_type}.{group_info} "
                 f"Source: {payload.source_ip or payload.source_host}. "
                 f"This may indicate unauthorized privilege assignment or "
                 f"group membership manipulation."
             ),
-            entity_id        = username,
-            entity_type      = EntityType.USER_ACCOUNT,
+            entity_id        = subject,
+            entity_type      = EntityType.USER_ACCOUNT if username else EntityType.HOSTNAME,
             evidence         = [payload],
             mitre_tactic     = "Privilege Escalation",
             mitre_technique  = "T1078",

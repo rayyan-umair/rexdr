@@ -9,6 +9,10 @@
 #           against its fixtures, validation safety gates), dependency
 #           vulnerability scans, secret scanning, an SBOM, and a production
 #           frontend build. A failing Sigma fixture blocks the merge.
+# Updated : 2026-12-30 - The tests run on the exact library versions the images
+#           install, and the audit covers all of them; the DNS sniffer joins
+#           the Go job; shell scripts are linted; the stack starts through
+#           scripts/up.sh, as a person starts it.
 # Updated : 2026-12-14 - A Go job formats, vets and builds both WinRM collectors;
 #           gitleaks runs as its free CLI (the action needs a licence for
 #           organisation repositories); uvicorn added to the Python install.
@@ -44,32 +48,67 @@ jobs:
         with: {python-version: "3.11", cache: pip}
       - name: Install
         run: |
+          sudo apt-get update -q && sudo apt-get install -y -q nmap
+          export PIP_CONSTRAINT=core-shared/constraints.txt
           pip install -e core-shared
-          pip install pytest ruff pip-audit reportlab sqlglot python-multipart pywinrm boto3 ldap3 websockets uvicorn
+          for f in engines/*/requirements.txt engines/dns/brain/requirements.txt; do pip install -q -r "$f"; done
+          pip install pytest ruff
+          PIP_CONSTRAINT= pip install shellcheck-py
       - name: Lint
-        run: ruff check engines core-shared scripts tests
+        run: |
+          ruff check .
+          shellcheck scripts/*.sh
       - name: Tests (including Sigma rule fixtures)
         run: pytest -q tests
       - name: Demo data matches the backend (control catalog and setup registry)
         run: |
           python scripts/build_demo_catalog.py
           git diff --exit-code -- frontend/src/lib/demo-catalog.json frontend/src/lib/demo-setup.json
-      - name: Dependency audit
-        run: pip-audit --strict --progress-spinner off -r engines/assurance/requirements.txt -r engines/validation/requirements.txt
+
+  audit:
+    name: Dependency audit (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install pip-audit
+      # every library in every image, at the version the images install
+      #
+      # One accepted exception: CVE-2026-137940 in Pillow (ImageMath can crash on a
+      # crafted TIFF; no fixed version on 2026-12-31). Pillow is installed only because
+      # reportlab needs it, and REXDR neither opens images nor uses ImageMath.
+      # Accepted by the repository owner, Rayyan Umair, on 2026-12-31.
+      # From the review date on, the exception stops applying and this job fails again.
+      # Remove it sooner if a fixed Pillow is released.
+      - name: pip-audit
+        env: {REVIEW_ON: "2027-03-01"}
+        run: |
+          accepted=()
+          if [[ "$(date -u +%F)" < "$REVIEW_ON" ]]; then
+            accepted=(--ignore-vuln CVE-2026-137940)
+          else
+            echo "::warning::The exception for CVE-2026-137940 was due for review on $REVIEW_ON."
+          fi
+          pip-audit --strict --progress-spinner off --no-deps --disable-pip "${accepted[@]}" -r core-shared/constraints.txt
 
   go:
     name: Go collectors (format, vet, build)
     runs-on: ubuntu-latest
     strategy:
-      matrix: {module: [engines/windows_event/harvester, engines/identity/collector]}
+      matrix: {module: [engines/windows_event/harvester, engines/identity/collector, engines/dns/sniffer]}
     defaults: {run: {working-directory: "${{ matrix.module }}"}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
-        with: {go-version: "1.24", cache-dependency-path: "${{ matrix.module }}/go.sum"}
+        with: {go-version: "1.27", cache-dependency-path: "${{ matrix.module }}/go.sum"}
+      - name: libpcap headers (the DNS sniffer links against it)
+        if: endsWith(matrix.module, 'sniffer')
+        run: sudo apt-get update -q && sudo apt-get install -y -q libpcap-dev
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
+      - run: go test ./...
       - run: go build -o /dev/null .
 
   frontend:
@@ -78,7 +117,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: "20", cache: npm, cache-dependency-path: frontend/package-lock.json}
+        with: {node-version: "24", cache: npm, cache-dependency-path: frontend/package-lock.json}
       - run: npm ci
       - run: npm run build
       - run: npm audit --audit-level=high --omit=dev
@@ -132,24 +171,20 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - uses: actions/setup-node@v4
-        with: {node-version: "20", cache: npm, cache-dependency-path: frontend/package-lock.json}
-      - name: Secrets and configuration (test values)
+        with: {node-version: "24", cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - name: Install and start, as a person does
         run: |
           pip install cryptography pyyaml
-          python3 scripts/generate_secrets.py --hostname localhost
-          cp config/targets.yaml.example config/targets.yaml
-          cp config/zones.yaml.example config/zones.yaml
-          sed -i "s|^CAPTURE_INTERFACE=.*|CAPTURE_INTERFACE=$(ip -o -4 route show to default | awk '{print $5}')|; s|^PUBLIC_URL=.*|PUBLIC_URL=https://localhost|" .env
-      - name: Build images
+          bash scripts/up.sh --hostname localhost
+      - name: Run it again (an update keeps every secret and ends healthy)
         run: |
-          bash scripts/prepare_build.sh
-          docker compose --profile sample build
-      - name: Start the platform
+          cp .env before.env
+          bash scripts/up.sh
+          cmp .env before.env && rm before.env
+      - name: Start the sample organisation's service
         run: |
-          docker compose up -d
-          docker compose --profile sample up -d sample-world
-      - name: Wait for every health check
-        run: bash scripts/wait_for_stack.sh 900
+          docker compose --profile sample up -d --build sample-world
+          bash scripts/wait_for_stack.sh
       - name: Acceptance smoke test
         run: python3 scripts/smoke_test.py --url https://localhost --insecure --compose --json smoke-report.json
       - name: Seed the sample organisation
@@ -161,6 +196,9 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm run e2e
+      - name: Diagnostics script
+        if: always()
+        run: python3 scripts/diagnostics.py --lines 400
       - name: Collect logs
         if: failure()
         run: docker compose --profile sample logs --no-color --timestamps > compose.log
@@ -171,6 +209,7 @@ jobs:
           path: |
             smoke-report.json
             compose.log
+            rexdr-diagnostics-*.txt
             frontend/e2e-report/
             frontend/e2e-results/
           if-no-files-found: ignore

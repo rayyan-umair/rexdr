@@ -92,8 +92,7 @@ class DnsDetections:
         DNS-001 - High Entropy Subdomain Detection
         Fires when a queried subdomain's Shannon entropy exceeds
         entropy_threshold, indicating likely DGA malware or DNS tunneling.
-        Suppressed if an open detection already exists for this exact
-        src_ip + query_name pair within the cooldown window.
+        Repeats of the same name stay one alert: BaseDatabase.absorb_repeat.
 
         MITRE: T1568.002 - Dynamic Resolution - Domain Generation Algorithms
         """
@@ -104,13 +103,6 @@ class DnsDetections:
 
         src_ip = query.get("source_ip")
         if not src_ip:
-            return None
-
-        query_name = query.get("query_name")
-
-        if self.db.has_recent_entropy_detection(
-            src_ip, query_name, window_minutes=settings.entropy_dedup_window_minutes
-        ):
             return None
 
         severity = (
@@ -167,11 +159,6 @@ class DnsDetections:
         )
 
         if count < settings.record_type_spike_threshold:
-            return None
-
-        if self.db.has_recent_record_type_detection(
-            src_ip, query_type, window_minutes=settings.record_type_spike_dedup_window_minutes
-        ):
             return None
 
         severity = (
@@ -239,11 +226,6 @@ class DnsDetections:
         coefficient_of_variation = std_dev / avg_interval
 
         if coefficient_of_variation >= 0.3:
-            return None
-
-        if self.db.has_recent_dns_beacon_detection(
-            src_ip, query_name, window_minutes=settings.dns_beacon_dedup_window_minutes
-        ):
             return None
 
         severity = (

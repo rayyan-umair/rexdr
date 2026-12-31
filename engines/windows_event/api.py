@@ -28,10 +28,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 # -- Third Party -------------------------------------------------------------
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from pydantic import BaseModel
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.engine_api import MAX_ROWS
+from rexdr_core.collector import CollectorState
 from rexdr_core.identity import METADATA, VERSION, EngineID
 from rexdr_core.schemas import AlertSeverity, DetectionStatus
 from rexdr_core.security import ServiceAuthMiddleware
@@ -52,6 +54,7 @@ class HealthResponse(BaseModel):
     version:    str
     timestamp:  datetime
     db_healthy: bool
+    collector:  dict[str, Any] | None = None
     stats:      dict[str, Any]
 
 
@@ -124,7 +127,7 @@ class ConnectionManager:
 # App factory
 # ============================================================================
 
-def create_app(db: WindowsEventDatabase) -> FastAPI:
+def create_app(db: WindowsEventDatabase, collector: CollectorState | None = None) -> FastAPI:
     """
     Create and configure the FastAPI application for the Windows Event engine.
     Receives the database instance from main.py via dependency injection.
@@ -167,6 +170,7 @@ def create_app(db: WindowsEventDatabase) -> FastAPI:
             version    = VERSION,
             timestamp  = datetime.now(timezone.utc),
             db_healthy = db_healthy,
+            collector  = collector.as_dict() if collector else None,
             stats      = stats,
         )
 
@@ -175,16 +179,11 @@ def create_app(db: WindowsEventDatabase) -> FastAPI:
     # -------------------------------------------------------------------------
 
     @app.get("/events", response_model=EventsResponse, tags=["Events"])
-    async def get_events(limit: int = 100) -> EventsResponse:
+    async def get_events(limit: int = Query(100, ge=1, le=MAX_ROWS)) -> EventsResponse:
         """
         Get recent normalized Windows events.
         Used by the frontend event stream view.
         """
-        if limit > 1000:
-            raise HTTPException(
-                status_code = 400,
-                detail      = "Limit cannot exceed 1000.",
-            )
 
         events = db.get_recent_events(limit=limit)
 
@@ -201,18 +200,13 @@ def create_app(db: WindowsEventDatabase) -> FastAPI:
 
     @app.get("/detections", response_model=DetectionsResponse, tags=["Detections"])
     async def get_detections(
-        limit:    int = 50,
+        limit: int = Query(50, ge=1, le=MAX_ROWS),
         severity: str | None = None,
     ) -> DetectionsResponse:
         """
         Get recent detections from the Windows Event engine.
         Optionally filter by severity - info, low, medium, high, critical.
         """
-        if limit > 500:
-            raise HTTPException(
-                status_code = 400,
-                detail      = "Limit cannot exceed 500.",
-            )
 
         severity_filter = None
         if severity:

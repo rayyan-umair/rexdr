@@ -31,8 +31,12 @@ GitHub  : github.com/rayyan-umair/rexdr
 """
 
 # -- Standard Library --------------------------------------------------------
+import ipaddress
 import logging
 import statistics
+
+# -- Third Party -------------------------------------------------------------
+from scapy.all import get_if_addr, get_if_list
 
 # -- Internal ----------------------------------------------------------------
 from rexdr_core.formula import severity_to_contribution
@@ -46,6 +50,16 @@ from network_flow.database import NetworkFlowDatabase
 logger = logging.getLogger(__name__)
 
 
+def _local_addresses() -> set[str]:
+    addresses = set()
+    for interface in get_if_list():
+        try:
+            addresses.add(get_if_addr(interface))
+        except (OSError, ValueError):     # an interface without an address
+            continue
+    return addresses - {"0.0.0.0"}
+
+
 class NetworkFlowDetections:
     """
     Detection engine for Network Flow Intelligence.
@@ -55,6 +69,8 @@ class NetworkFlowDetections:
 
     def __init__(self, db: NetworkFlowDatabase) -> None:
         self.db = db
+        # REXDR's own device discovery (nmap) runs on this host and is, by design, a port scan
+        self.own_addresses = _local_addresses()
 
     def run(self, flow: dict) -> list[Detection]:
         """
@@ -94,9 +110,12 @@ class NetworkFlowDetections:
         MITRE: T1046 - Network Service Discovery
         """
         src_ip = flow["src_ip"]
+        if src_ip in self.own_addresses:
+            return None
 
         port_count = self.db.get_port_scan_count(
             src_ip         = src_ip,
+            until          = flow["start_time"],
             window_seconds = settings.port_scan_window_seconds,
         )
 
@@ -138,10 +157,7 @@ class NetworkFlowDetections:
         Fires when connections from src_ip to dst_ip occur at regular,
         timed intervals consistent with C2 heartbeat behavior.
         Uses coefficient of variation to detect timing regularity.
-        Suppressed if an open detection already exists for this exact
-        src_ip -> dst_ip pair within the cooldown window, so ongoing
-        beaconing behavior produces one persistent alert rather than a
-        new detection on every qualifying flow.
+        Ongoing beaconing stays one alert: BaseDatabase.absorb_repeat.
 
         MITRE: T1071 - Application Layer Protocol (C2)
         """
@@ -174,11 +190,6 @@ class NetworkFlowDetections:
 
         # CV below 0.3 indicates suspiciously regular timing - C2 heartbeat pattern
         if coefficient_of_variation >= 0.3:
-            return None
-
-        if self.db.has_recent_beacon_detection(
-            src_ip, dst_ip, window_minutes=settings.beacon_dedup_window_minutes
-        ):
             return None
 
         severity = (
@@ -225,6 +236,7 @@ class NetworkFlowDetections:
 
         total_bytes = self.db.get_outbound_bytes(
             src_ip         = src_ip,
+            until          = flow["start_time"],
             window_seconds = settings.port_scan_window_seconds * 10,
         )
 
@@ -271,14 +283,20 @@ class NetworkFlowDetections:
         MITRE: T1021 - Remote Services
         """
         src_ip = flow["src_ip"]
+        if src_ip in self.own_addresses:
+            return None
 
         if flow.get("is_external") is True:
             return None
 
         destinations = self.db.get_distinct_internal_destinations(
             src_ip         = src_ip,
+            until          = flow["start_time"],
             window_seconds = settings.internal_pivot_window_seconds,
         )
+        # Announcements to the whole network reach no host in particular
+        destinations = [d for d in destinations
+                        if not d.endswith(".255") and not ipaddress.ip_address(d).is_multicast]
 
         if len(destinations) < settings.internal_pivot_connection_threshold:
             return None

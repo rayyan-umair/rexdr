@@ -5,6 +5,7 @@
   Author  : Rayyan Umair
   Date    : 2026-12-08
   Purpose : What REXDR v2 is, how it is built, and how to run it.
+  Updated : 2026-12-30 - One command installs, starts and updates (scripts/up.sh).
   Updated : 2026-12-14 - The REXDR mark at the top (docs/brand).
   Updated : 2026-12-13 - The setup wizard; AI providers; 19 release images.
   Contact : rayyanxumair@gmail.com
@@ -111,19 +112,17 @@ Each service is a FastAPI app that owns a single DuckDB file. Services talk over
 
 ## Running it
 
-**Requirements:** Docker with Compose v2, 8 GB RAM or more recommended, and a Linux host for packet capture. The Windows engines need WinRM and LDAP access to the domain.
+**Requirements:** a Linux host with Docker 25 or newer and Compose 2.24 or newer, 8 GB of RAM and 20 GB of free disk. The Windows engines need WinRM and LDAP access to the domain.
 
 ```bash
-# 1. Secrets, a self-signed TLS certificate and a .env with safe defaults
-python3 scripts/generate_secrets.py
+# Checks this machine, creates the secrets and a TLS certificate, builds, starts, waits until healthy
+bash scripts/up.sh --hostname rexdr.example.com
 
-# 2. Build the shared base image, then the platform
-docker compose --profile build-only build rexdr-base
-docker compose up -d --build
-
-# 3. First admin password (unless BOOTSTRAP_ADMIN_PASSWORD was set)
+# The first admin password (unless BOOTSTRAP_ADMIN_PASSWORD was set)
 docker compose exec gateway cat /data/bootstrap-admin.txt
 ```
+
+Run `bash scripts/up.sh` again to update after a `git pull`: it never replaces a secret, a setting or data. If something goes wrong, `python3 scripts/diagnostics.py` collects states and logs into one file with the secrets removed.
 
 Open `https://<host>/` and sign in as `admin`. You will be asked to change the password and to enrol an authenticator app before admin rights unlock. Then open **Setup** and work down the steps: fill in each one, press **Test connection**, and **Apply** at the end. Settings already in `.env` show up in the wizard marked *from .env*, so an existing install carries over. Editing `.env` by hand still works; the wizard's saved values win where both are set.
 
@@ -134,9 +133,11 @@ To deploy on Kubernetes, use the Helm chart in `deploy/helm/rexdr`. See [docs/de
 Unit and service tests, no running stack needed:
 
 ```bash
-pip install -e core-shared
-pip install pytest httpx reportlab sqlglot python-multipart pywinrm boto3 ldap3 websockets
-pytest -q tests                # vault, gateway, assurance, sigma, response, validation, sample world
+export PIP_CONSTRAINT=core-shared/constraints.txt       # the versions the images install
+pip install -e core-shared pytest
+for f in engines/*/requirements.txt engines/dns/brain/requirements.txt; do pip install -r "$f"; done
+sudo apt install nmap                                   # the discovery engine loads it
+pytest -q tests                                         # every service, and each detection engine from collector output to detection
 cd frontend && npm run build
 ```
 

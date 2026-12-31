@@ -271,17 +271,14 @@ class ResponseOrchestrator:
             return (f"Skipped '{action_type}' - entity '{entity_id}' is an IP address, not an AD account. "
                     f"This action requires an identity-keyed chain.")
         if action_type == "disable_ad_account":
-            if await self.ad_lockdown.disable_account(entity_id):
-                return f"AD account '{entity_id}' disabled via Identity engine."
-            raise RuntimeError("AD lockdown call did not succeed.")
+            await self.ad_lockdown.disable_account(entity_id)
+            return f"AD account '{entity_id}' disabled via Identity engine."
         if action_type == "enable_ad_account":
-            if await self.ad_lockdown.enable_account(entity_id):
-                return f"AD account '{entity_id}' re-enabled via Identity engine."
-            raise RuntimeError("AD enable call did not succeed.")
+            await self.ad_lockdown.enable_account(entity_id)
+            return f"AD account '{entity_id}' re-enabled via Identity engine."
         if action_type == "revoke_kerberos_tickets":
-            if await self.ad_lockdown.revoke_tickets(entity_id):
-                return f"Kerberos tickets revoked for '{entity_id}'."
-            raise RuntimeError("Kerberos ticket revocation did not succeed.")
+            await self.ad_lockdown.revoke_tickets(entity_id)
+            return f"Kerberos tickets revoked for '{entity_id}'."
         if action_type == "alert_administrator":
             return f"Administrator alert sent: {action_def.get('message', 'Critical incident detected.')}"
         if action_type == "log_only":

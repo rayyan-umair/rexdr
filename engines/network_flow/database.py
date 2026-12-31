@@ -427,19 +427,26 @@ class NetworkFlowDatabase(BaseDatabase):
     def get_port_scan_count(
         self,
         src_ip: str,
+        until: datetime,
         window_seconds: int,
     ) -> int:
-        """Count distinct destination ports from a source IP in the window."""
+        """
+        Count distinct destination ports a source probed in the window ending
+        at `until`, the start of the flow being judged. Not "now": a flow is
+        only recorded once it has been idle for flow_timeout_seconds, so by
+        then it already started longer ago than the window is wide.
+        """
         result = self.conn.execute("""
             SELECT COUNT(DISTINCT dst_port) FROM flow_records
             WHERE src_ip = ?
-            AND start_time >= NOW() - INTERVAL '1 second' * ?
-        """, [src_ip, window_seconds]).fetchone()
+            AND start_time BETWEEN ?::TIMESTAMP - INTERVAL '1 second' * ? AND ?::TIMESTAMP
+        """, [src_ip, until, window_seconds, until]).fetchone()
         return result[0] if result else 0
 
     def get_outbound_bytes(
         self,
         src_ip: str,
+        until: datetime,
         window_seconds: int,
     ) -> int:
         """Get total outbound bytes from a source IP in the window."""
@@ -447,13 +454,14 @@ class NetworkFlowDatabase(BaseDatabase):
             SELECT COALESCE(SUM(bytes_sent), 0) FROM flow_records
             WHERE src_ip = ?
             AND is_external = TRUE
-            AND start_time >= NOW() - INTERVAL '1 second' * ?
-        """, [src_ip, window_seconds]).fetchone()
+            AND start_time BETWEEN ?::TIMESTAMP - INTERVAL '1 second' * ? AND ?::TIMESTAMP
+        """, [src_ip, until, window_seconds, until]).fetchone()
         return result[0] if result else 0
 
     def get_distinct_internal_destinations(
         self,
         src_ip: str,
+        until: datetime,
         window_seconds: int,
     ) -> list[str]:
         """Get distinct internal destination IPs from a source in the window."""
@@ -461,8 +469,8 @@ class NetworkFlowDatabase(BaseDatabase):
             SELECT DISTINCT dst_ip FROM flow_records
             WHERE src_ip = ?
             AND is_external = FALSE
-            AND start_time >= NOW() - INTERVAL '1 second' * ?
-        """, [src_ip, window_seconds]).fetchall()
+            AND start_time BETWEEN ?::TIMESTAMP - INTERVAL '1 second' * ? AND ?::TIMESTAMP
+        """, [src_ip, until, window_seconds, until]).fetchall()
         return [row[0] for row in rows]
 
     def get_connection_intervals(
@@ -511,28 +519,6 @@ class NetworkFlowDatabase(BaseDatabase):
 
         rows = self.conn.execute(query, params).fetchall()
         return [dict(zip(DETECTION_COLUMNS, row)) for row in rows]
-
-    def has_recent_beacon_detection(
-        self,
-        src_ip: str,
-        dst_ip: str,
-        window_minutes: int,
-    ) -> bool:
-        """
-        Check whether an open STRIKE-002 detection already exists for this
-        exact src_ip -> dst_ip pair within the cooldown window, so ongoing
-        beaconing behavior produces one persistent alert instead of a new
-        detection on every qualifying flow.
-        """
-        result = self.conn.execute("""
-            SELECT COUNT(*) FROM detections
-            WHERE entity_id = ?
-            AND detection_code = 'STRIKE-002'
-            AND status = 'open'
-            AND description LIKE '%to ' || ? || ' %'
-            AND timestamp >= NOW() - INTERVAL '1 minute' * ?
-        """, [src_ip, dst_ip, window_minutes]).fetchone()[0]
-        return result > 0
 
     def get_stats(self) -> dict:
         """Return engine statistics."""

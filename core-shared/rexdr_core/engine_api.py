@@ -28,6 +28,11 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
+# The most rows any engine returns in one answer. Every engine's API uses this as
+# its limit's upper bound, and every reader asks for at most this many: a reader
+# asking for more is refused, and its control test then reports "no data".
+MAX_ROWS = 5000
+
 # Default in-network base URLs. Host-networked engines are reached through
 # the Docker host gateway, exactly as nginx reaches them.
 DEFAULT_ENGINE_URLS: dict[str, str] = {
@@ -64,7 +69,7 @@ class EngineAPI:
                 response = await client.get(f"{base}{path}", params=params, headers=self.headers)
                 response.raise_for_status()
                 return response.json()
-        except (httpx.HTTPError, ValueError) as e:
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError) as e:
             logger.info("Engine read failed - engine=%s path=%s error=%s", engine, path, str(e))
             return None
 
@@ -77,7 +82,7 @@ class EngineAPI:
                 response = await client.post(f"{base}{path}", json=body or {}, headers=self.headers)
                 response.raise_for_status()
                 return response.json()
-        except (httpx.HTTPError, ValueError) as e:
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError) as e:
             logger.info("Engine write failed - engine=%s path=%s error=%s", engine, path, str(e))
             return None
 

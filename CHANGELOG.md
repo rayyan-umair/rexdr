@@ -37,6 +37,39 @@ REXDR becomes a continuous control assurance platform: detections, response and 
 - AI default models updated, OpenAI through its Responses API, and the Gemini key sent in a header.
 - Administrator-only pages are hidden from other roles' navigation.
 
+### Added (second review, 2026-12-30)
+- `scripts/up.sh`: checks the machine, installs, starts and updates with one command.
+- `scripts/diagnostics.py`: container states and logs in one file, with every secret removed.
+- Sigma rule matches are detections, shown on the SIEM page.
+- **Mark reviewed** beside **Mark benign**. A new device counts as known once its alert has been reviewed.
+- An engine whose collector stopped says so on its page and in `/health`, and keeps retrying.
+- Tests that run every detection engine from its collector's output to the detection, and check what services ask of each other.
+
+### Fixed (second review, 2026-12-30)
+- **Windows detections.** The event's own fields (user, source address, logon type) were dropped before the detections ran, so no user- or address-based detection could fire. Event times were the server's local time marked as UTC. Two events in the same millisecond were stored as one.
+- **Sigma rules** were compared with finished detections instead of events, so none could match live traffic.
+- **Port scan and internal pivot** looked at a time window that had always passed by the time a flow was recorded.
+- **DNS answers** were counted as lookups by the DNS server. Each lookup is now one event, for the client that asked.
+- **Kerberoasting** counted tickets for computers and never matched accounts written as `name@REALM`. A mistyped password was reported as AS-REP roasting.
+- **Control tests** asked the engines for more rows than they allow and recorded "no data" on real installations. Tests with nothing to look at yet now say so instead of passing.
+- **Patch deadlines** restarted every hour, so an overdue vulnerability never breached its SLA.
+- **Closing a case** reopened the same attack chain within seconds.
+- **DuckDB 2:** an engine's threads shared one connection, which DuckDB 2 refuses and DuckDB 1 could answer with another query's rows.
+- The packet capture could stop for good on a busy network.
+- Times from the detection engines carried no zone, so a browser showed them hours off.
+- A page that fails shows the reason in its place instead of blanking the console.
+- Hosted organisations' control tests read the provider's zones and servers.
+
+### Changed (second review, 2026-12-30)
+- Every image installs exact library versions (`core-shared/constraints.txt`).
+- Go 1.27, Node 24 and nginx 1.30, with current `golang.org/x` libraries.
+- Services are checked every 3 seconds while starting instead of every 30, so the stack comes up sooner. Container logs are capped at 30 MB per service. Docker 25 or newer is required.
+- Repeated detections update one alert instead of adding more.
+
+### Security (second review, 2026-12-30)
+- Containment reports success only when Active Directory confirms the change. A refused change used to be recorded as done.
+- The username in an account lookup is escaped, so a crafted name in an event log cannot select another account.
+
 ### Security (code review, 2026-12-14)
 - The gateway judges the normalised path nginx routes on. It used to judge the raw request line, so a path such as `/api/gateway/auth/../../dns/...` was authorised as a sign-in route and delivered to another service.
 - Hosted organisations can no longer reach the provider's detection, response, intel or assistant services, which do not separate organisations' data.

@@ -30,7 +30,7 @@ from pathlib import Path
 import duckdb
 import httpx
 import uvicorn
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 # -- Internal ----------------------------------------------------------------
@@ -264,13 +264,13 @@ def create_app():
         return {"feeds": [{"name": n, "enabled": True, **state.get(n, {})} for n, _ in configured_feeds()]}
 
     @app.get("/indicators", tags=["Indicators"])
-    async def list_indicators(limit: int = 200, q: str | None = None,
+    async def list_indicators(limit: int = Query(200, ge=1, le=2000), q: str | None = None,
                               principal: Principal = Depends(get_principal)) -> dict:
         params, clause = [], ""
         if q:
             clause, params = "AND value ILIKE ?", [f"%{q}%"]
         rows = db.query_dicts(f"SELECT * FROM indicators WHERE expires_at > now() {clause} "
-                              f"ORDER BY last_seen DESC LIMIT ?", [*params, min(limit, 2000)])
+                              f"ORDER BY last_seen DESC LIMIT ?", [*params, limit])
         total = db.query_one("SELECT COUNT(*) FROM indicators WHERE expires_at > now()")[0]
         return {"total": total, "indicators": rows}
 

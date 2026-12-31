@@ -107,6 +107,8 @@ async def unknown_hosts(ctx: CheckContext) -> CheckResult:
     assets = (data or {}).get("assets")
     if assets is None:
         return CheckResult(NO_DATA, "Asset discovery is unreachable.")
+    if not assets:
+        return CheckResult(NO_DATA, "Asset discovery has not found any host yet.")
     unknown = [{"asset": a.get("ip_address"), "hostname": a.get("hostname"), "first_seen": a.get("first_seen"),
                 "zone": a.get("network_zone")}
                for a in assets if a.get("is_known") is False and a.get("ip_address") not in ctx.excepted]
@@ -127,6 +129,11 @@ async def critical_cve_sla(ctx: CheckContext, min_cvss: float = 9.0, max_cvss: f
     vulns = (data or {}).get("vulnerabilities")
     if vulns is None:
         return CheckResult(NO_DATA, "Vulnerability engine is unreachable.")
+    # No findings proves nothing until there is something to look at and a list to compare it with
+    if (await ctx.engines.get("vulnerability", "/health") or {}).get("cve_count") == 0:
+        return CheckResult(NO_DATA, "The CVE list has not been downloaded yet, so nothing has been checked.")
+    if not (await ctx.engines.get("asset_discovery", "/assets", {"limit": 5000}) or {}).get("assets"):
+        return CheckResult(NO_DATA, "Asset discovery has not found any host yet, so nothing has been checked.")
     cutoff = _now() - timedelta(days=sla_days)
     in_scope = [v for v in vulns if v.get("is_active", True)
                 and min_cvss <= float(v.get("cvss_score") or 0) <= max_cvss]
@@ -157,6 +164,8 @@ async def log_source_liveness(ctx: CheckContext, max_silence_hours: int = 6) -> 
     if not targets_file.exists():
         return CheckResult(NO_DATA, "No targets.yaml configured; there are no log sources to check.")
     targets = [t for t in (yaml.safe_load(targets_file.read_text()) or {}).get("targets", []) if t.get("enabled", True)]
+    if not targets:
+        return CheckResult(NO_DATA, "No Windows server is configured as a log source.")
     data = await ctx.engines.get("windows_event", "/events", {"limit": 5000})
     if data is None:
         return CheckResult(NO_DATA, "Windows event engine is unreachable.")
@@ -187,6 +196,8 @@ async def flow_capture_zones(ctx: CheckContext, max_silence_hours: int = 2) -> C
     if not zones_file.exists():
         return CheckResult(NO_DATA, "No zones.yaml configured.")
     zones = [z["zone_id"] for z in (yaml.safe_load(zones_file.read_text()) or {}).get("zones", [])]
+    if not zones:
+        return CheckResult(NO_DATA, "No network zone is configured.")
     data = await ctx.engines.get("network_flow", "/flows", {"limit": 5000})
     if data is None:
         return CheckResult(NO_DATA, "Network flow engine is unreachable.")
@@ -225,6 +236,9 @@ async def privileged_group_changes(ctx: CheckContext, window_days: int = 7) -> C
     data = await ctx.engines.get("identity", "/detections", {"limit": 2000})
     if data is None:
         return CheckResult(NO_DATA, "Identity engine is unreachable.")
+    stats = (await ctx.engines.get("identity", "/health") or {}).get("stats") or {}
+    if stats.get("total_snapshots") == 0:
+        return CheckResult(NO_DATA, "No domain group membership has been read yet, so no change could be seen.")
     detections = data.get("detections", [])
     cutoff = _now() - timedelta(days=window_days)
     changes = [d for d in detections if d.get("detection_code") == "AD-002" and (_ts(d.get("timestamp")) or cutoff) >= cutoff]

@@ -284,6 +284,11 @@ class SiemDatabase(BaseDatabase):
         """, [entity_id]).fetchone()
         return result[0] > 0 if result else False
 
+    def last_chain_closed_at(self, entity_id: str) -> datetime | None:
+        """When this entity's most recently closed chain was closed, if it had one."""
+        return self.query_one(
+            "SELECT MAX(updated_at) FROM attack_chains WHERE entity_id = ? AND is_active = FALSE", [entity_id])[0]
+
     def get_stats(self) -> dict:
         """Return engine statistics."""
         total_chains = self.conn.execute(
@@ -306,5 +311,7 @@ class SiemDatabase(BaseDatabase):
             "total_chains":     total_chains,
             "active_chains":    active_chains,
             "critical_chains":  critical_chains,
+            "open_rule_matches": self.query_one(
+                "SELECT COUNT(*) FROM detections WHERE status = 'open'")[0],
             "total_sigma_matches": total_matches,
         }

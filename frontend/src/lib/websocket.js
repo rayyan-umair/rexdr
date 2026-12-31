@@ -120,10 +120,3 @@ export function subscribeToEngine(engineId, callback) {
   const socket = getEngineSocket(engineId);
   return socket.subscribe(callback);
 }
-
-export function subscribeToAllEngines(callback) {
-  const unsubscribers = Object.keys(WS_PATHS).map((engineId) =>
-    subscribeToEngine(engineId, (msg) => callback(engineId, msg))
-  );
-  return () => unsubscribers.forEach((unsub) => unsub());
-}

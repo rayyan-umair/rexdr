@@ -34,6 +34,7 @@ import zmq
 import zmq.asyncio
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.detection_store import DetectionStore
 from rexdr_core.entity_store_client import EntityStoreClient
 from siem.api import create_app
 from siem.config import settings
@@ -59,7 +60,8 @@ db             = SiemDatabase(data_dir=settings.data_dir)
 entity_store   = EntityStoreClient(base_url="http://entity-store:8008")
 engine_client  = EngineClient()
 sigma_engine   = SigmaEngine()
-chain_builder  = ChainBuilder(db=db, entity_store=entity_store, engine_client=engine_client)
+detections     = DetectionStore(db, "siem")
+chain_builder  = ChainBuilder(db=db, engine_client=engine_client)
 replay_engine  = ReplayEngine(sigma_engine=sigma_engine)
 
 # ZeroMQ context and subscriber socket
@@ -103,33 +105,43 @@ async def init_zmq() -> None:
     zmq_subscriber.setsockopt(zmq.SUBSCRIBE, b"")
 
 
-async def listen_for_detections() -> None:
+async def listen_for_events() -> None:
     """
-    Background task that listens for incoming detections published
-    by other engines via ZeroMQ. Stores Sigma matches when a detection
-    matches a loaded rule. The chain builder operates independently
-    via engine_client.py HTTP calls, not directly from this stream -
-    this stream is for Sigma rule matching only.
+    Evaluates the Sigma rules against every normalized event the other
+    engines publish (topics ending in ".event"). A match becomes a detection
+    of its own, like any other engine's. Until 2026-12-30 this read the
+    published detections instead, which carry none of the fields a rule
+    names, so no rule could ever match live traffic.
     """
     if not zmq_subscriber:
         return
 
-    logger.info("Listening for cross-engine detections via ZeroMQ")
+    logger.info("Listening for events via ZeroMQ")
 
     while True:
         try:
             topic, payload = await zmq_subscriber.recv_multipart()
-            detection_data = json.loads(payload.decode("utf-8"))
-
-            # Run the detection event through Sigma matching as well
-            matches = sigma_engine.match_event(detection_data)
-            for match in matches:
-                db.insert_sigma_match(match)
-                await _broadcast_sigma_match(match)
-
+            if topic.endswith(b".event"):
+                await _evaluate_rules(json.loads(payload))
         except Exception as e:
             logger.error("ZeroMQ listener error - error=%s", str(e))
             await asyncio.sleep(1)
+
+
+async def _evaluate_rules(event: dict) -> None:
+    for match in sigma_engine.match_event(event):
+        db.insert_sigma_match(match)
+        await _broadcast_sigma_match(match)
+        # The person, else the address the activity came from, else the host it happened on
+        source = event.get("source_ip") if event.get("source_ip") != event.get("destination_ip") else None
+        entity = event.get("username") or source or event.get("destination_host") or "unknown"
+        detections.record(
+            code=f"SIGMA-{match['rule_id'][-8:]}", severity=match["severity"], title=match["rule_title"],
+            description=f"Sigma rule '{match['rule_title']}' matched an event from {match['source_engine']} "
+                        f"on {event.get('destination_host') or 'an unknown host'}: {event.get('description', '')}",
+            entity_id=entity,
+            entity_type="user_account" if event.get("username") else "ip_address" if source else "hostname",
+            technique=next(iter(match["techniques"]), ""), tactic="", evidence=[event])
 
 
 # ============================================================================
@@ -151,9 +163,12 @@ async def run_correlation_loop() -> None:
     while True:
         try:
             sigma_engine.maybe_reload()
-            new_chains = chain_builder.run_correlation_pass()
+            # Reads every engine over HTTP: off the event loop, or one slow engine
+            # would stop this one answering its own health check
+            new_chains = await asyncio.to_thread(chain_builder.run_correlation_pass)
 
             for chain in new_chains:
+                await entity_store.add_to_chain(chain.entity_id, str(chain.chain_id))
                 await _broadcast_chain(chain.model_dump(mode="json"))
 
         except Exception as e:
@@ -210,11 +225,12 @@ async def lifespan(app):
     logger.info("=== REXDR SIEM Correlation Engine starting ===")
 
     db.connect()
+    detections.schema_init()
     logger.info("Database connected")
 
     await init_zmq()
 
-    zmq_task = asyncio.create_task(listen_for_detections())
+    zmq_task = asyncio.create_task(listen_for_events())
     correlation_task = asyncio.create_task(run_correlation_loop())
 
     logger.info(
@@ -242,6 +258,7 @@ async def lifespan(app):
         zmq_context.term()
 
     engine_client.close()
+    await entity_store.close()
     db.close()
 
     logger.info("=== SIEM engine stopped ===")
@@ -253,7 +270,7 @@ async def lifespan(app):
 
 def main() -> None:
     """Start the SIEM Correlation engine."""
-    app = create_app(db=db, sigma_engine=sigma_engine, replay_engine=replay_engine)
+    app = create_app(db=db, sigma_engine=sigma_engine, replay_engine=replay_engine, detections=detections)
     app.router.lifespan_context = lifespan
 
     uvicorn.run(

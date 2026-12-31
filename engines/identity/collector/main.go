@@ -112,7 +112,7 @@ func runDCCollector(
 ) {
 	log.Printf("Collector started - dc=%s ip=%s", target.Name, target.IP)
 
-	collectFromDC(target, cfg, sem, dedup)
+	since := collectFromDC(target, cfg, sem, dedup, "")
 
 	ticker := time.NewTicker(cfg.PollIntervalSeconds)
 	defer ticker.Stop()
@@ -123,36 +123,42 @@ func runDCCollector(
 			log.Printf("Collector stopped - dc=%s", target.Name)
 			return
 		case <-ticker.C:
-			collectFromDC(target, cfg, sem, dedup)
+			since = collectFromDC(target, cfg, sem, dedup, since)
 		}
 	}
 }
 
+// collectFromDC polls one domain controller and returns the time of the newest
+// event seen, where the next poll starts. On an error it returns since unchanged.
 func collectFromDC(
 	target Target,
 	cfg CollectorConfig,
 	sem chan struct{},
 	dedup *DedupTracker,
-) {
+	since string,
+) string {
 	sem <- struct{}{}
 	defer func() { <-sem }()
 
 	client, err := newWinRMClient(target, cfg)
 	if err != nil {
 		log.Printf("WinRM connection failed - dc=%s error=%v", target.Name, err)
-		return
+		return since
 	}
 
-	events, err := collectAdEvents(client, adEventIDs, cfg.MaxEventsPerCycle)
+	events, err := collectAdEvents(client, adEventIDs, cfg.MaxEventsPerCycle, since)
 	if err != nil {
 		log.Printf("Event collection failed - dc=%s error=%v", target.Name, err)
-		return
+		return since
 	}
 
 	uniqueCount := 0
 	for _, event := range events {
-		dedupKey := fmt.Sprintf("%v_%v", event["event_id"], event["time_created"])
-		if dedup.isDuplicate(dedupKey) {
+		// fixed-width ISO 8601, so string order is time order
+		if created, ok := event["time_created"].(string); ok && created > since {
+			since = created
+		}
+		if dedup.isDuplicate(fmt.Sprintf("%v", event["id"])) {
 			continue
 		}
 
@@ -172,4 +178,5 @@ func collectFromDC(
 	if uniqueCount > 0 {
 		log.Printf("Events collected - dc=%s unique=%d total=%d", target.Name, uniqueCount, len(events))
 	}
+	return since
 }

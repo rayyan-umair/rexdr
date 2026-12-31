@@ -1,6 +1,6 @@
 module github.com/rayyan-umair/rexdr/engines/windows_event/harvester
 
-go 1.21
+go 1.26.0
 
 require (
 	github.com/masterzen/winrm v0.0.0-20231227165926-e811dad5ac77
@@ -24,7 +24,7 @@ require (
 	github.com/jcmturner/rpc/v2 v2.0.3 // indirect
 	github.com/masterzen/simplexml v0.0.0-20190410153822-31eea3082786 // indirect
 	github.com/tidwall/transform v0.0.0-20201103190739-32f242e2dbde // indirect
-	golang.org/x/crypto v0.17.0 // indirect
-	golang.org/x/net v0.18.0 // indirect
-	golang.org/x/text v0.14.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )

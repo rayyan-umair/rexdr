@@ -67,85 +67,31 @@ class EngineClient:
     # Cross-engine detection fetching
     # -------------------------------------------------------------------------
 
-    def get_cross_engine_detections(
-        self,
-        entity_id: str,
-        window_minutes: int,
-        limit_per_engine: int = 200,
-    ) -> list[dict]:
+    def recent_detections(self, window_minutes: int, limit_per_engine: int = 500) -> dict[str, list[dict]]:
         """
-        Fetch open detections for a specific entity across every engine.
-        Replaces the old SQL UNION ALL over ATTACHed databases - same
-        result shape, fetched over HTTP and filtered/merged in Python
-        instead of in SQL.
+        Every open detection from the window, grouped by entity and oldest
+        first. Each engine is asked once per correlation pass, not once per
+        entity. An engine that does not answer is skipped.
         """
-        all_detections: list[dict] = []
+        by_entity: dict[str, list[dict]] = {}
 
         for engine_name, base_url in ENGINE_BASE_URLS.items():
             try:
-                resp = self._client.get(
-                    f"{base_url}/detections",
-                    params={"limit": limit_per_engine},
-                )
+                resp = self._client.get(f"{base_url}/detections", params={"limit": limit_per_engine})
                 resp.raise_for_status()
                 detections = resp.json().get("detections", [])
             except Exception as e:
-                logger.warning(
-                    "Could not fetch detections - engine=%s error=%s",
-                    engine_name, str(e),
-                )
+                logger.warning("Could not fetch detections - engine=%s error=%s", engine_name, str(e))
                 continue
 
             for d in detections:
-                if d.get("entity_id") != entity_id:
-                    continue
-                if d.get("status") != "open":
-                    continue
-                if not self._within_window(d.get("timestamp"), window_minutes):
-                    continue
-                all_detections.append(d)
+                if d.get("entity_id") and d.get("status") == "open" \
+                        and self._within_window(d.get("timestamp"), window_minutes):
+                    by_entity.setdefault(d["entity_id"], []).append(d)
 
-        all_detections.sort(key=lambda d: d.get("timestamp", ""))
-        return all_detections
-
-    def get_entities_with_recent_detections(
-        self,
-        window_minutes: int,
-        limit_per_engine: int = 200,
-    ) -> set[str]:
-        """
-        Get the distinct set of entity IDs with any open detection across
-        every engine within the window. Replaces the old SQL UNION over
-        ATTACHed databases - this is the candidate pool the correlation
-        pass evaluates each cycle.
-        """
-        entity_ids: set[str] = set()
-
-        for engine_name, base_url in ENGINE_BASE_URLS.items():
-            try:
-                resp = self._client.get(
-                    f"{base_url}/detections",
-                    params={"limit": limit_per_engine},
-                )
-                resp.raise_for_status()
-                detections = resp.json().get("detections", [])
-            except Exception as e:
-                logger.warning(
-                    "Could not fetch detections - engine=%s error=%s",
-                    engine_name, str(e),
-                )
-                continue
-
-            for d in detections:
-                if d.get("status") != "open":
-                    continue
-                if not self._within_window(d.get("timestamp"), window_minutes):
-                    continue
-                entity_id = d.get("entity_id")
-                if entity_id:
-                    entity_ids.add(entity_id)
-
-        return entity_ids
+        for detections in by_entity.values():
+            detections.sort(key=lambda d: d["timestamp"])
+        return by_entity
 
     # -------------------------------------------------------------------------
     # Internal

@@ -51,12 +51,12 @@ class WindowsEventSettings(BaseEngineSettings):
     )
 
     winrm_username: str = Field(
-        ...,
+        default="",
         description="Domain or local admin username for WinRM authentication.",
     )
 
     winrm_password: str = Field(
-        ...,
+        default="",
         description="Password for WinRM authentication.",
     )
 

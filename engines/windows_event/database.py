@@ -62,7 +62,7 @@ NORMALIZED_EVENT_COLUMNS = [
 RAW_EVENT_COLUMNS = [
     "id", "target_host", "target_ip", "log_name", "event_id",
     "time_created", "level", "provider_name", "computer",
-    "user_id", "message", "raw_xml", "received_at", "processed",
+    "user_id", "message", "raw_xml", "received_at", "processed", "event_data",
 ]
 
 
@@ -105,6 +105,10 @@ class WindowsEventDatabase(BaseDatabase):
                 processed       BOOLEAN DEFAULT FALSE
             )
         """)
+
+        # 2026-12-30: the event's own fields (user, source address, logon type).
+        # Without them no user- or address-based detection can fire.
+        self.execute("ALTER TABLE raw_events ADD COLUMN IF NOT EXISTS event_data JSON")
 
         # Normalized telemetry payloads ready for intelligence processing
         self.execute("""
@@ -180,8 +184,8 @@ class WindowsEventDatabase(BaseDatabase):
             INSERT INTO raw_events (
                 id, target_host, target_ip, log_name, event_id,
                 time_created, level, provider_name, computer,
-                user_id, message, raw_xml, received_at, processed
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                user_id, message, raw_xml, received_at, processed, event_data
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO NOTHING
         """, [
             event.get("id"),
@@ -198,6 +202,7 @@ class WindowsEventDatabase(BaseDatabase):
             event.get("raw_xml"),
             datetime.now(timezone.utc),
             False,
+            json.dumps(event.get("event_data") or {}),
         ])
 
     def mark_raw_event_processed(self, event_id: str) -> None:
@@ -396,37 +401,47 @@ class WindowsEventDatabase(BaseDatabase):
     def get_recent_failed_logons(
         self,
         source_ip: str,
+        until: datetime,
         window_minutes: int,
     ) -> int:
         """
-        Count failed logon events from a source IP in the last window_minutes.
+        Count failed logons from a source IP in the window_minutes before `until`,
+        the time of the event being judged. Servers are polled every one to five
+        minutes, so a window measured from now would miss most of a burst.
         Used by the brute force detection logic.
         """
         result = self.query_one("""
             SELECT COUNT(*) FROM normalized_events
             WHERE source_ip = ?
-            AND event_type = 'failed_logon'
-            AND timestamp >= NOW() - INTERVAL ? MINUTES
-        """, [source_ip, window_minutes])
+            AND event_type IN ('failed_logon', 'kerberos_pre_auth_failed')
+            AND timestamp BETWEEN ?::TIMESTAMP - INTERVAL '1 minute' * ? AND ?::TIMESTAMP
+        """, [source_ip, until, window_minutes, until])
         return result[0] if result else 0
 
     def get_recent_logon_hosts(
         self,
         username: str,
+        until: datetime,
         window_minutes: int,
     ) -> list[str]:
         """
         Get distinct destination hosts a username has logged into
-        in the last window_minutes. Used for lateral movement detection.
+        in the window_minutes before `until`. Used for lateral movement detection.
         """
         rows = self.query_all("""
             SELECT DISTINCT destination_host FROM normalized_events
             WHERE username = ?
             AND event_type IN ('successful_logon', 'network_logon')
-            AND timestamp >= NOW() - INTERVAL ? MINUTES
+            AND timestamp BETWEEN ?::TIMESTAMP - INTERVAL '1 minute' * ? AND ?::TIMESTAMP
             AND destination_host IS NOT NULL
-        """, [username, window_minutes])
+        """, [username, until, window_minutes, until])
         return [row[0] for row in rows]
+
+    def count_events(self, username: str, event_type: str) -> int:
+        """How often this account produced this kind of event in the retention window."""
+        return self.query_one(
+            "SELECT COUNT(*) FROM normalized_events WHERE username = ? AND event_type = ?",
+            [username, event_type])[0]
 
     def get_recent_detections(
         self,
@@ -469,7 +484,10 @@ class WindowsEventDatabase(BaseDatabase):
             LIMIT ?
         """, [limit])
 
-        return [dict(zip(RAW_EVENT_COLUMNS, row)) for row in rows]
+        events = [dict(zip(RAW_EVENT_COLUMNS, row)) for row in rows]
+        for event in events:
+            event["event_data"] = json.loads(event["event_data"] or "{}")
+        return events
 
     def get_stats(self) -> dict:
         """Return engine statistics for the health endpoint and dashboard."""

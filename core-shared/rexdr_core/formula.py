@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 # -- Internal ----------------------------------------------------------------
 from rexdr_core.schemas import (
     AlertSeverity,
+    EngineObservation,
     Entity,
 )
 
@@ -86,11 +87,8 @@ def calculate_entity_risk_score(entity: Entity) -> float:
     if not entity.engine_observations:
         return RISK_SCORE_MIN
 
-    # -- Step 1: Sum engine contributions ------------------------------------
+    # -- Step 1 and 2: Sum engine contributions, each decayed by its own age --
     raw_score = _sum_engine_contributions(entity)
-
-    # -- Step 2: Apply time decay --------------------------------------------
-    raw_score = _apply_time_decay(raw_score, entity.last_seen)
 
     # -- Step 3: Apply context multipliers -----------------------------------
     raw_score = _apply_context_multipliers(raw_score, entity)
@@ -121,12 +119,11 @@ def _sum_engine_contributions(entity: Entity) -> float:
 
     for obs in entity.engine_observations.values():
         if isinstance(obs, dict):
-            contribution = obs.get("risk_contribution", 0.0)
-        else:
-            contribution = obs.risk_contribution
-
-        contribution = max(0.0, min(ENGINE_MAX_CONTRIBUTION, contribution))
-        total += contribution
+            obs = EngineObservation.model_construct(
+                risk_contribution=obs.get("risk_contribution", 0.0),
+                last_seen=datetime.fromisoformat(obs["last_seen"]) if obs.get("last_seen") else datetime.now(timezone.utc))
+        contribution = max(0.0, min(ENGINE_MAX_CONTRIBUTION, obs.risk_contribution))
+        total += _apply_time_decay(contribution, obs.last_seen)
 
     return total
 

@@ -4,6 +4,8 @@
 #
 # Author  : Rayyan Umair
 # Date    : 2026-06-20
+# Updated : 2026-12-30 - Node 24 (20 no longer gets fixes); npm removed from
+#           the final image.
 # Updated : 2026-12-09 - Reproducible: `npm ci` from the lockfile, a pinned
 #           static server, and a .dockerignore so the host's node_modules and
 #           build output never overwrite the container's (a host esbuild
@@ -12,7 +14,7 @@
 # Stage 2 : Serve the static build with a minimal Node static server
 # =============================================================================
 
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 
 WORKDIR /app
 
@@ -22,7 +24,7 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM node:20-alpine
+FROM node:24-alpine
 
 LABEL maintainer="Rayyan Umair <rayyanxumair@gmail.com>"
 LABEL description="REXDR Frontend"
@@ -30,8 +32,12 @@ LABEL version="2.0.0"
 
 WORKDIR /app
 
+# npm is only needed to install the server: without it the image carries far
+# fewer packages to patch
 RUN apk add --no-cache curl \
-    && npm install -g serve@14.2.8 --no-audit --no-fund
+    && npm install -g serve@14.2.8 --no-audit --no-fund \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+              /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /root/.npm
 
 COPY --from=build /app/dist ./dist
 

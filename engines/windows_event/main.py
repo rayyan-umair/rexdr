@@ -22,11 +22,9 @@ GitHub  : github.com/rayyan-umair/rexdr
 
 # -- Standard Library --------------------------------------------------------
 import asyncio
-import os
 import json
-import subprocess
-import threading
 import logging
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -36,6 +34,7 @@ import zmq
 import zmq.asyncio
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.collector import CollectorState, read_json_lines, supervise
 from rexdr_core.retention import retention_loop
 from rexdr_core.entity_store_client import EntityStoreClient
 from rexdr_core.identity import ENGINE_ZMQ_TOPICS, EngineID
@@ -62,6 +61,7 @@ db            = WindowsEventDatabase(data_dir=settings.data_dir)
 entity_store  = EntityStoreClient(base_url="http://entity-store:8008")
 normalizer    = WindowsEventNormalizer()
 detector      = WindowsEventDetections(db=db)
+collector     = CollectorState("harvester")
 entity_mgr    = WindowsEventEntityManager(db=db, entity_store=entity_store)
 
 # ZeroMQ context and publisher socket
@@ -104,6 +104,13 @@ async def publish_detection(detection_data: dict) -> None:
         "Detection published via ZeroMQ - topic=%s",
         topic.decode(),
     )
+
+
+async def publish_event(event_data: dict) -> None:
+    """Publish a normalized event. The SIEM engine evaluates its Sigma rules against these."""
+    if zmq_publisher:
+        await zmq_publisher.send_multipart([ENGINE_ZMQ_TOPICS[EngineID.WINDOWS_EVENT] + b".event",
+                                            json.dumps(event_data, default=str).encode("utf-8")])
 
 
 # ============================================================================
@@ -164,9 +171,10 @@ async def _pipeline_cycle() -> None:
 
             # -- Step 2: Write normalized event ------------------------------
             db.insert_normalized_event(payload)
+            await publish_event(payload.model_dump(mode="json"))
 
             # -- Step 3: Run detections --------------------------------------
-            detections = detector.run(payload)
+            detections = [d for d in detector.run(payload) if not db.absorb_repeat(d)]
 
             # -- Step 4: Write detections ------------------------------------
             for detection in detections:
@@ -243,48 +251,9 @@ def _get_app():
     return _app_instance
 
 def harvester_worker() -> None:
-    """
-    Launches the Go WinRM harvester as a subprocess and reads its
-    stdout line by line. Each line is a JSON-encoded raw event written
-    by the harvester binary. Runs on a dedicated background thread since
-    the subprocess read loop blocks.
-    """
-    logger.info("Starting WinRM harvester subprocess")
+    """Runs the Go WinRM harvester for as long as the engine lives (see rexdr_core.collector)."""
+    supervise(collector, lambda: read_json_lines(["/usr/local/bin/rexdr-harvester"], db.insert_raw_event, "harvester"))
 
-    env = os.environ.copy()
-
-    process = subprocess.Popen(
-        ["/usr/local/bin/rexdr-harvester"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        bufsize=1,
-        env=env,
-    )
-
-    def read_stderr():
-        for line in process.stderr:
-            logger.info("[harvester] %s", line.rstrip())
-
-    threading.Thread(target=read_stderr, daemon=True).start()
-
-    for line in process.stdout:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-            db.insert_raw_event(event)
-        except json.JSONDecodeError:
-            logger.warning("Harvester produced non-JSON line - line=%s", line[:200])
-        except Exception as e:
-            logger.error("Failed to insert harvester event - error=%s", str(e))
-
-    process.wait()
-    logger.error(
-        "Harvester subprocess exited - return_code=%d",
-        process.returncode,
-    )
 
 # ============================================================================
 # Lifespan
@@ -353,7 +322,7 @@ async def lifespan(app):
 
 def main() -> None:
     """Start the Windows Event Intelligence engine."""
-    app = create_app(db=db)
+    app = create_app(db=db, collector=collector)
 
     # Attach lifespan to the app
     app.router.lifespan_context = lifespan

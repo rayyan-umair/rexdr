@@ -21,9 +21,9 @@ GitHub  : github.com/rayyan-umair/rexdr
 
 # -- Standard Library --------------------------------------------------------
 import logging
+from datetime import datetime
 
 # -- Internal ----------------------------------------------------------------
-from rexdr_core.entity_store_client import EntityStoreClient
 from rexdr_core.identity import EngineID
 from rexdr_core.schemas import AttackChain, ChainSeverity, Detection, EntityType
 from siem.config import settings
@@ -57,11 +57,9 @@ class ChainBuilder:
     def __init__(
         self,
         db: SiemDatabase,
-        entity_store: EntityStoreClient,
         engine_client: EngineClient,
     ) -> None:
         self.db = db
-        self.entity_store = entity_store
         self.engine_client = engine_client
 
     def run_correlation_pass(self) -> list[AttackChain]:
@@ -70,21 +68,14 @@ class ChainBuilder:
         detections. Called periodically by the pipeline on
         chain_check_interval_seconds. Returns any newly created chains.
         """
-        candidate_entities = self.engine_client.get_entities_with_recent_detections(
-            window_minutes=settings.correlation_window_minutes,
-        )
-
-        new_chains: list[AttackChain] = []
-
-        for entity_id in candidate_entities:
-            chain = self._evaluate_entity(entity_id)
-            if chain:
-                new_chains.append(chain)
+        by_entity = self.engine_client.recent_detections(settings.correlation_window_minutes)
+        new_chains = [chain for entity_id, detections in by_entity.items()
+                      if (chain := self._evaluate_entity(entity_id, detections))]
 
         if new_chains:
             logger.info(
                 "Correlation pass complete - new_chains=%d candidates=%d",
-                len(new_chains), len(candidate_entities),
+                len(new_chains), len(by_entity),
             )
 
         return new_chains
@@ -93,29 +84,28 @@ class ChainBuilder:
     # Internal
     # -------------------------------------------------------------------------
 
-    def _evaluate_entity(self, entity_id: str) -> AttackChain | None:
+    def _evaluate_entity(self, entity_id: str, detections: list[dict]) -> AttackChain | None:
         """
         Evaluate a single entity for cross-engine chain formation.
         Returns a new AttackChain if criteria are met, None otherwise.
-        Skips entities that already have an active chain.
+        Skips entities that already have an active chain, and detections
+        last seen before the entity's previous chain was closed - otherwise
+        closing a case would open the same one again within seconds.
         """
         if self.db.chain_exists_for_entity(entity_id):
             return None
 
-        detection_rows = self.engine_client.get_cross_engine_detections(
-            entity_id      = entity_id,
-            window_minutes = settings.correlation_window_minutes,
-        )
+        closed_at = self.db.last_chain_closed_at(entity_id)
+        if closed_at:
+            detections = [d for d in detections
+                          if datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")) > closed_at]
 
-        if not detection_rows:
-            return None
-
-        distinct_engines = {row["engine_id"] for row in detection_rows}
+        distinct_engines = {row["engine_id"] for row in detections}
 
         if len(distinct_engines) < settings.chain_min_engines:
             return None
 
-        return self._build_chain(entity_id, detection_rows, distinct_engines)
+        return self._build_chain(entity_id, detections, distinct_engines)
 
     def _build_chain(
         self,
@@ -144,6 +134,7 @@ class ChainBuilder:
         # references detection_ids, not full duplicated objects
         detections = [
             Detection(
+                detection_id    = row["detection_id"],
                 detection_code  = row["detection_code"],
                 engine_id       = EngineID(row["engine_id"]),
                 timestamp       = row["timestamp"],
@@ -170,7 +161,6 @@ class ChainBuilder:
         )
 
         self.db.insert_chain(chain)
-        self.entity_store.add_to_chain(entity_id, str(chain.chain_id))
 
         return chain
 

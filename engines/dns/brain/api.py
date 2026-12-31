@@ -24,10 +24,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 # -- Third Party -------------------------------------------------------------
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from pydantic import BaseModel
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.engine_api import MAX_ROWS
+from rexdr_core.collector import CollectorState
 from rexdr_core.identity import METADATA, VERSION, EngineID
 from rexdr_core.schemas import AlertSeverity, DetectionStatus
 from rexdr_core.security import ServiceAuthMiddleware
@@ -45,6 +47,7 @@ class HealthResponse(BaseModel):
     version:    str
     timestamp:  datetime
     db_healthy: bool
+    collector:  dict[str, Any] | None = None
     stats:      dict[str, Any]
 
 
@@ -96,7 +99,7 @@ class ConnectionManager:
             self.disconnect(connection)
 
 
-def create_app(db: DnsDatabase) -> FastAPI:
+def create_app(db: DnsDatabase, collector: CollectorState | None = None) -> FastAPI:
     app = FastAPI(
         title       = "REXDR - DNS Behavioral Intelligence",
         description = "DNS Behavioral Intelligence engine API",
@@ -122,13 +125,12 @@ def create_app(db: DnsDatabase) -> FastAPI:
             version    = VERSION,
             timestamp  = datetime.now(timezone.utc),
             db_healthy = db_healthy,
+            collector  = collector.as_dict() if collector else None,
             stats      = stats,
         )
 
     @app.get("/queries", response_model=QueriesResponse, tags=["Queries"])
-    async def get_queries(limit: int = 100) -> QueriesResponse:
-        if limit > 1000:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 1000.")
+    async def get_queries(limit: int = Query(100, ge=1, le=MAX_ROWS)) -> QueriesResponse:
         queries = db.get_recent_queries(limit=limit)
         return QueriesResponse(
             engine    = EngineID.DNS.value,
@@ -138,9 +140,7 @@ def create_app(db: DnsDatabase) -> FastAPI:
         )
 
     @app.get("/detections", response_model=DetectionsResponse, tags=["Detections"])
-    async def get_detections(limit: int = 50, severity: str | None = None) -> DetectionsResponse:
-        if limit > 500:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 500.")
+    async def get_detections(limit: int = Query(50, ge=1, le=MAX_ROWS), severity: str | None = None) -> DetectionsResponse:
 
         severity_filter = None
         if severity:

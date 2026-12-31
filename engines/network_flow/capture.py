@@ -4,6 +4,8 @@ capture.py - Packet capture layer
 
 Author  : Rayyan Umair
 Date    : 2026-06-17
+Updated : 2026-12-30 - Replies count towards the flow they answer; the flow
+          table is locked (the expiry thread could die on a busy network).
 Purpose : Captures live network traffic or replays from a PCAP file,
           aggregates packets into flow records, and yields completed
           flows for inspection. Uses scapy for packet parsing. Tracks
@@ -18,8 +20,9 @@ GitHub  : github.com/rayyan-umair/rexdr
 """
 
 # -- Standard Library --------------------------------------------------------
-import threading
+import ipaddress
 import logging
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -34,33 +37,22 @@ from network_flow.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Private IP ranges used to determine internal vs external traffic
-PRIVATE_RANGES = [
-    ("10.0.0.0", "10.255.255.255"),
-    ("172.16.0.0", "172.31.255.255"),
-    ("192.168.0.0", "192.168.255.255"),
-]
 
-
-def _ip_to_int(ip: str) -> int:
-    parts = ip.split(".")
-    return int(parts[0]) << 24 | int(parts[1]) << 16 | int(parts[2]) << 8 | int(parts[3])
-
-
-def is_private_ip(ip: str) -> bool:
-    """Returns True if the IP falls within a private RFC 1918 range."""
+def is_external_ip(ip: str) -> bool:
+    """
+    True for an address on the internet. Loopback, link-local, multicast and
+    broadcast addresses are not: every PC announces itself to
+    239.255.255.250 at a fixed interval, which would read as beaconing.
+    """
     try:
-        ip_int = _ip_to_int(ip)
-        for start, end in PRIVATE_RANGES:
-            if _ip_to_int(start) <= ip_int <= _ip_to_int(end):
-                return True
+        address = ipaddress.ip_address(ip)
+    except ValueError:
         return False
-    except Exception:
-        return False
+    return address.is_global and not address.is_multicast
 
 
 class FlowKey:
-    """Identifies a unique bidirectional flow between two endpoints."""
+    """Names a flow from the side that opened it. Replies are matched to it by PacketCapture."""
 
     def __init__(self, src_ip: str, dst_ip: str, src_port: int, dst_port: int, protocol: str):
         self.src_ip   = src_ip
@@ -87,7 +79,7 @@ class ActiveFlow:
         self.flags: set[str] = set()
 
     def to_dict(self) -> dict:
-        is_external = not is_private_ip(self.flow_key.dst_ip)
+        is_external = is_external_ip(self.flow_key.dst_ip)
         return {
             "flow_id":        self.flow_id,
             "src_ip":         self.flow_key.src_ip,
@@ -111,12 +103,14 @@ class PacketCapture:
 
     Usage:
         capture = PacketCapture()
-        for flow in capture.run():
-            process_flow(flow)
+        capture.run(on_flow)      # calls on_flow(dict) for every finished flow
     """
 
     def __init__(self) -> None:
         self.active_flows: dict[str, ActiveFlow] = {}
+        # The sniffer adds flows while the expiry thread walks them
+        self._lock = threading.Lock()
+        self._stopped = threading.Event()
 
     def run(self, flow_callback) -> None:
         """
@@ -154,12 +148,15 @@ class PacketCapture:
         )
         expiry_thread.start()
 
-        sniff(
-            iface  = settings.capture_interface,
-            filter = settings.capture_filter or None,
-            prn    = handle_packet,
-            store  = False,
-        )
+        try:
+            sniff(
+                iface  = settings.capture_interface,
+                filter = settings.capture_filter or None,
+                prn    = handle_packet,
+                store  = False,
+            )
+        finally:
+            self._stopped.set()       # ends the expiry thread; a new capture starts its own
 
     def _expiry_loop(self, flow_callback) -> None:
         """
@@ -167,8 +164,7 @@ class PacketCapture:
         main capture thread. Checks for expired flows every few seconds
         and pushes each one out via flow_callback as it expires.
         """
-        while True:
-            time.sleep(5)
+        while not self._stopped.wait(5):
             for flow in self._drain_expired_flows():
                 flow_callback(flow)
 
@@ -218,26 +214,37 @@ class PacketCapture:
             src_port = pkt[UDP].sport
             dst_port = pkt[UDP].dport
 
-        flow_key = FlowKey(src_ip, dst_ip, src_port, dst_port, protocol)
-        key = flow_key.key()
+        forward = FlowKey(src_ip, dst_ip, src_port, dst_port, protocol)
+        reverse = FlowKey(dst_ip, src_ip, dst_port, src_port, protocol)
 
-        if key not in self.active_flows:
-            self.active_flows[key] = ActiveFlow(flow_key)
+        with self._lock:
+            # A reply belongs to the flow its request opened. Counted as a flow
+            # of its own, a busy server answering many clients would look like
+            # a port scan of theirs, and bytes_received would always be zero.
+            flow, is_reply = self.active_flows.get(forward.key()), False
+            if flow is None:
+                flow, is_reply = self.active_flows.get(reverse.key()), True
+            if flow is None:
+                # Joined mid-conversation: a well-known port talking to a high one is the server
+                is_reply = 0 < src_port < 1024 <= dst_port and flags != "S"
+                opener = reverse if is_reply else forward
+                flow = self.active_flows[opener.key()] = ActiveFlow(opener)
 
-        flow = self.active_flows[key]
-        flow.packet_count += 1
-        flow.bytes_sent += size
-        flow.last_seen = time.time()
-        if flags:
-            flow.flags.add(flags)
+            flow.packet_count += 1
+            if is_reply:
+                flow.bytes_received += size
+            else:
+                flow.bytes_sent += size
+            flow.last_seen = time.time()
+            if flags:
+                flow.flags.add(flags)
 
-    def _drain_expired_flows(self):
-        """Yield and remove flows that have exceeded the idle timeout."""
+    def _drain_expired_flows(self) -> list[dict]:
+        """Remove and return flows that have exceeded the idle timeout."""
         now = time.time()
-        expired_keys = [
-            k for k, f in self.active_flows.items()
-            if now - f.last_seen > settings.flow_timeout_seconds
-        ]
-        for k in expired_keys:
-            flow = self.active_flows.pop(k)
-            yield flow.to_dict()
+        with self._lock:
+            expired_keys = [
+                k for k, f in self.active_flows.items()
+                if now - f.last_seen > settings.flow_timeout_seconds
+            ]
+            return [self.active_flows.pop(k).to_dict() for k in expired_keys]

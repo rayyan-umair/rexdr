@@ -65,6 +65,7 @@ from smoke_test import (  # noqa: E402  - shared HTTP, TOTP and sign-in helpers
 
 TENANT, TENANT_NAME = "sample", "Northwind Credit Union (sample)"
 GRC_USER = "sample-grc"
+EXAMPLES = Path(__file__).resolve().parent.parent / "config"
 ENGINES = ("windows_event", "network_flow", "siem", "dns", "identity", "response", "asset_discovery",
            "vulnerability", "entity_store", "cloud_sources", "intel")
 
@@ -143,6 +144,11 @@ def write_tenants_yaml(config_dir: Path, sample_url: str) -> Path:
               "# The 'sample' entry is written by scripts/seed_sample_data.py; delete it to remove the\n"
               "# sample organisation.\n")
     path.write_text(header + yaml.safe_dump(doc, sort_keys=False))
+    # Its own zones and servers, apart from the provider's: the sample service and the control tests read both
+    own = config_dir / "tenants" / TENANT
+    own.mkdir(parents=True, exist_ok=True)
+    for name in ("zones.yaml", "targets.yaml"):
+        (own / name).write_text((EXAMPLES / f"{name}.example").read_text(encoding="utf-8"), encoding="utf-8")
     return path
 
 
@@ -243,7 +249,7 @@ def seed(args) -> int:
     titles = {e["title"] for e in exceptions if e.get("status") == "active"}
     # the file-transfer server past its patch SLA (MOVEit, from the latest TST-VM-001 result)
     history = call(grc, "GET", "/api/assurance/tests/TST-VM-001").json().get("history", [])
-    findings = (history[0].get("findings") if history else None) or []
+    findings = (history[0].get("details") if history else None) or []
     vulns_host = next((f.get("asset") for f in findings if isinstance(f, dict) and f.get("cve") == "CVE-2023-34362"),
                       None)
     wanted = [
@@ -301,8 +307,8 @@ def seed(args) -> int:
           f"  Username        : {sample.get('username')}\n"
           f"  Password        : {sample.get('password')}\n"
           f"  (kept in {args.state}, mode 600 - delete it when you are done)\n"
-          "Detection pages (Windows events, flows, DNS and so on) stay single-tenant and show the\n"
-          "default organisation; every GRC page shows the sample organisation.")
+          "The provider's own pages (Detections, Response, Assistant, Setup) are not part of a\n"
+          "hosted organisation, so this user does not see them.")
     return code
 
 

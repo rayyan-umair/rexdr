@@ -28,6 +28,7 @@ GitHub  : github.com/rayyan-umair/rexdr
 import logging
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.accounts import normalize_username
 from rexdr_core.formula import severity_to_contribution
 from rexdr_core.identity import EngineID
 from rexdr_core.schemas import AlertSeverity, Detection, EntityType, NormalizedTelemetryPayload
@@ -52,6 +53,7 @@ class IdentityDetections:
 
     def __init__(self, db: IdentityDatabase) -> None:
         self.db = db
+        self.own_account = normalize_username(settings.winrm_username)   # REXDR's collector signs in everywhere
 
     def run(self, payload: NormalizedTelemetryPayload) -> list[Detection]:
         """Run event-based detection algorithms against a normalized event."""
@@ -95,7 +97,7 @@ class IdentityDetections:
 
         MITRE: T1558 - Steal or Forge Kerberos Tickets
         """
-        if payload.event_type not in ("kerberos_service_ticket", "kerberos_pre_auth_failed"):
+        if payload.event_type not in ("kerberos_service_ticket", "kerberos_tgt_request"):
             return None
 
         username = payload.username
@@ -107,8 +109,12 @@ class IdentityDetections:
         is_weak_encryption = encryption_type in WEAK_ENCRYPTION_TYPES
 
         if payload.event_type == "kerberos_service_ticket":
+            service = str(raw.get("service_name") or "")
+            if not service or service.endswith("$") or service.lower() == "krbtgt":
+                return None
             ticket_count = self.db.get_recent_tgs_requests(
                 username=username,
+                until=payload.timestamp,
                 window_minutes=settings.kerberoast_window_minutes,
             )
 
@@ -136,16 +142,21 @@ class IdentityDetections:
                 risk_contribution = severity_to_contribution(severity),
             )
 
-        # AS-REP roasting - pre-auth failure pattern
+        # AS-REP roasting - a ticket issued with no pre-authentication (type 0).
+        # A failed pre-authentication (4771) is a mistyped password; the Windows
+        # engine counts those towards brute force (LC-001).
+        if str((raw.get("event_data") or {}).get("PreAuthType")) != "0":
+            return None
         return Detection(
             detection_code   = "AD-001",
             engine_id        = EngineID.IDENTITY,
             severity         = AlertSeverity.HIGH,
-            title            = "AS-REP Roasting Attempt Detected",
+            title            = "AS-REP Roasting Exposure Detected",
             description      = (
-                f"Kerberos pre-authentication failure for user {username}. "
-                f"This pattern is consistent with AS-REP roasting against "
-                f"accounts with pre-authentication disabled."
+                f"A Kerberos ticket was issued for {username} without "
+                f"pre-authentication. The account has pre-authentication "
+                f"disabled, so anyone can request this ticket and crack the "
+                f"password offline (AS-REP roasting)."
             ),
             entity_id        = username,
             entity_type      = EntityType.USER_ACCOUNT,
@@ -227,7 +238,7 @@ class IdentityDetections:
         username = payload.username
         destination = payload.destination_host
 
-        if not username or not destination or username.endswith("$"):
+        if not username or not destination or username == self.own_account:
             return None
 
         known_hosts = self.db.get_known_auth_hosts(username)

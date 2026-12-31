@@ -146,6 +146,8 @@ class DomainSnapshotEngine:
         try:
             for group_name in settings.high_value_groups:
                 members = self._fetch_group_members(conn, group_name)
+                if members is None:
+                    continue
                 snapshot_id = str(uuid.uuid4())
                 self.db.insert_snapshot(snapshot_id, group_name, members)
 
@@ -161,8 +163,12 @@ class DomainSnapshotEngine:
 
         return diffs
 
-    def _fetch_group_members(self, conn: Connection, group_name: str) -> list[str]:
-        """Query LDAP for the current member list of a group by name."""
+    def _fetch_group_members(self, conn: Connection, group_name: str) -> list[str] | None:
+        """
+        Query LDAP for the current member list of a group by name. None when
+        the group could not be read: stored as an empty list, that would be
+        reported as every member having been removed.
+        """
         search_filter = f"(&(objectClass=group)(cn={group_name}))"
 
         conn.search(
@@ -174,7 +180,7 @@ class DomainSnapshotEngine:
 
         if not conn.entries:
             logger.warning("Group not found in LDAP - group=%s", group_name)
-            return []
+            return None
 
         entry = conn.entries[0]
         members_raw = entry.member.values if hasattr(entry, "member") else []

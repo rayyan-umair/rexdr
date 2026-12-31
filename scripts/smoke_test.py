@@ -5,6 +5,8 @@ smoke_test.py - One-command acceptance test for a running REXDR stack
 
 Author  : Rayyan Umair
 Date    : 2026-12-09
+Updated : 2026-12-30 - Checks that the control tests can read every engine, and
+          notes any engine whose collector receives no data yet.
 Updated : 2026-12-14 - Waits for a fresh authenticator code (the gateway now
           accepts each code once); checks a '..' path cannot slip past the
           role policy.
@@ -224,6 +226,8 @@ def sign_in(base, insecure, username, password, totp_secret=None, tenant=None) -
         if totp_secret:
             body["totp"] = fresh_totp(totp_secret)
         r = c.call("POST", "/api/gateway/auth/login", body)
+        if r.status == 401 and totp_secret and "just used" in str(r.json().get("detail")):
+            continue        # by another run, or on the phone: fresh_totp() waits for the next code
         if r.status != 429:
             break
         if not _paced["noted"]:
@@ -370,6 +374,10 @@ SERVICE_PROBES = [
 ]
 
 
+# Control tests that between them read the asset, vulnerability, Windows, flow, identity, SIEM and response engines.
+ENGINE_READING_TESTS = ("TST-AM-002", "TST-VM-001", "TST-LG-001", "TST-NM-001", "TST-IAM-001", "TST-IR-001", "TST-IR-002")
+
+
 def run(args) -> int:
     rep = Report(args.verbose)
     state = load_state(args.state)
@@ -413,6 +421,11 @@ def run(args) -> int:
     s = rep.section("5. Every service answers through nginx")
     for name, path in SERVICE_PROBES:
         rep.expect(s, f"{name}", admin.call("GET", path), 200)
+
+    idle = [(name, collector.get("last_error")) for name in ("windows-event", "network-flow", "dns", "identity")
+            if (collector := admin.call("GET", f"/api/{name}/health").json().get("collector")) and not collector["running"]]
+    for name, reason in idle:
+        print(f"        note  {name} receives no data yet: {reason}")
 
     s = rep.section("6. Role boundaries")
     rep.expect(s, "GRC cannot manage people -> 403", grc.call("GET", "/api/gateway/users"), 403)
@@ -461,6 +474,11 @@ def run(args) -> int:
 
     s = rep.section("9. Assurance and reports")
     rep.expect(s, "GRC runs a control test", grc.call("POST", "/api/assurance/tests/TST-PLT-001/run"), 200)
+    # Each of these reads another engine. "No data" is a fair answer on a new install; "unreachable" is not.
+    summaries = {t: grc.call("POST", f"/api/assurance/tests/{t}/run") for t in ENGINE_READING_TESTS}
+    blind = [f"{t}: {r.json().get('summary', f'got {r.status}')}" for t, r in summaries.items()
+             if r.status != 200 or "unreachable" in r.json().get("summary", "")]
+    rep.check(s, "control tests can read every engine", not blind, "; ".join(blind))
     rep.expect(s, "posture", grc.call("GET", "/api/assurance/posture?framework=ISO27001"), 200)
     rep.expect(s, "OSCAL assessment results", grc.call("GET", "/api/assurance/oscal/assessment-results?framework=ISO27001"), 200)
     soa = grc.call("GET", "/api/assurance/reports/soa.csv?framework=ISO27001")
@@ -509,6 +527,8 @@ def finish(rep: Report, args) -> int:
     print(f"\n{total - len(failed)} of {total} checks passed.")
     for f in failed:
         print(f"  FAILED: [{f['section']}] {f['check']} - {f['detail']}")
+    if failed and args.compose:
+        print("\nCollect everything needed to look into this:  python3 scripts/diagnostics.py")
     if args.json:
         Path(args.json).write_text(json.dumps({"url": args.url, "passed": total - len(failed), "total": total,
                                                "checks": rep.rows}, indent=2))

@@ -326,21 +326,22 @@ class AssetDiscoveryDatabase(BaseDatabase):
     # Read operations
     # -------------------------------------------------------------------------
 
-    def is_known_asset(self, ip_address: str) -> bool:
-        """Check if an IP has been seen in a previous scan cycle."""
-        result = self.conn.execute(
-            "SELECT scan_count FROM assets WHERE ip_address = ?",
-            [ip_address]
-        ).fetchone()
-        return result is not None and result[0] > 1
-
     def get_all_assets(self) -> list[dict]:
-        """Get the full current asset inventory."""
+        """
+        Get the full current asset inventory. A device is known once someone
+        has reviewed its "New Device Detected" alert (DISC-001); until then
+        the control test for unknown hosts counts it.
+        """
         rows = self.conn.execute(f"""
             SELECT {', '.join(ASSET_COLUMNS)} FROM assets ORDER BY last_seen DESC
         """).fetchall()
+        unreviewed = {row[0] for row in self.conn.execute(
+            "SELECT entity_id FROM detections WHERE detection_code = 'DISC-001' AND status = 'open'").fetchall()}
 
-        return [dict(zip(ASSET_COLUMNS, row)) for row in rows]
+        assets = [dict(zip(ASSET_COLUMNS, row)) for row in rows]
+        for asset in assets:
+            asset["is_known"] = asset["ip_address"] not in unreviewed
+        return assets
 
     def get_asset(self, ip_address: str) -> dict | None:
         """Get a single asset by IP address."""

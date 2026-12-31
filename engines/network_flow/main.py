@@ -27,12 +27,13 @@ import logging
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from queue import Queue, Empty
+from queue import Empty, Full, Queue
 
 # -- Third Party -------------------------------------------------------------
 import uvicorn
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.collector import CollectorState, supervise
 from rexdr_core.identity import EngineID
 from rexdr_core.retention import retention_loop
 from rexdr_core.entity_store_client import EntityStoreClient
@@ -62,6 +63,7 @@ db            = NetworkFlowDatabase(data_dir=settings.data_dir)
 entity_store  = EntityStoreClient(base_url="http://localhost:8008")
 inspector     = FlowInspector()
 detector      = NetworkFlowDetections(db=db)
+collector     = CollectorState("capture")
 entity_mgr    = NetworkFlowEntityManager(db=db, entity_store=entity_store)
 
 # Thread-safe queue bridging the capture thread and the async pipeline
@@ -80,24 +82,22 @@ def _get_app():
 
 def capture_worker() -> None:
     """
-    Runs packet capture in a dedicated thread since scapy's sniff()
-    is a blocking call. Completed flows are pushed onto flow_queue
-    via callback as they expire, since sniff() itself never returns
-    in live mode.
+    Captures packets for as long as the engine lives. scapy's sniff() blocks,
+    so this runs on its own thread and hands finished flows to flow_queue.
     """
-    logger.info("Capture worker thread started")
-    capture = PacketCapture()
-
     def on_flow(flow: dict) -> None:
         try:
             flow_queue.put_nowait(flow)
-        except Exception:
+        except Full:
             logger.warning("Flow queue full - dropping flow")
 
-    try:
-        capture.run(on_flow)
-    except Exception as e:
-        logger.error("Capture worker error - error=%s", str(e))
+    def capture() -> str:
+        PacketCapture().run(on_flow)
+        if settings.pcap_replay_path:
+            threading.Event().wait()      # a replayed file is read once, not in a loop
+        return f"packet capture on {settings.capture_interface} ended"
+
+    supervise(collector, capture)
 
 
 # ============================================================================
@@ -144,7 +144,7 @@ async def _pipeline_cycle() -> None:
             db.insert_normalized_flow(payload)
 
             # -- Step 4: Run detections ----------------------------------------
-            detections = detector.run(enriched_flow)
+            detections = [d for d in detector.run(enriched_flow) if not db.absorb_repeat(d)]
 
             for detection in detections:
                 db.insert_detection(detection)
@@ -255,7 +255,7 @@ async def lifespan(app):
 
 def main() -> None:
     """Start the Network Flow Intelligence engine."""
-    app = create_app(db=db)
+    app = create_app(db=db, collector=collector)
     app.router.lifespan_context = lifespan
 
     uvicorn.run(

@@ -127,6 +127,13 @@ export const siem = {
   chain:  (chainId) => request(`/siem/chains/${chainId}`),
   rules:  () => request("/siem/rules"),
   stats:  () => request("/siem/stats"),
+  detections: (limit = 50, severity) =>          // Sigma rule matches
+    request(`/siem/detections?limit=${limit}${severity ? `&severity=${severity}` : ""}`),
+  updateDetection: (detectionId, status) =>
+    request(`/siem/detections/${detectionId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }),
   ask:    (context, question) =>
     request("/siem/ai/ask", {
       method: "POST",
@@ -220,40 +227,6 @@ export const ENGINE_CLIENTS = {
   asset_discovery:  assetDiscovery,
   vulnerability:    vulnerability,
 };
-
-export async function fetchAllEngineHealth() {
-  const entries = Object.entries(ENGINE_CLIENTS);
-  const results = await Promise.allSettled(
-    entries.map(([, client]) => client.health())
-  );
-
-  return entries.reduce((acc, [engineId], i) => {
-    const result = results[i];
-    acc[engineId] = result.status === "fulfilled"
-      ? result.value
-      : { status: "unreachable", engine: engineId };
-    return acc;
-  }, {});
-}
-
-export async function fetchAllDetections(limit = 30) {
-  const entries = Object.entries(ENGINE_CLIENTS).filter(
-    ([id]) => !["response", "siem"].includes(id) // neither has a /detections endpoint - siem exposes chains/sigma matches instead
-  );
-
-  const results = await Promise.allSettled(
-    entries.map(([, client]) => client.detections(limit))
-  );
-
-  let combined = [];
-  results.forEach((result) => {
-    if (result.status === "fulfilled") {
-      combined = combined.concat(result.value.detections || []);
-    }
-  });
-
-  return combined.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-}
 
 // ============================================================================
 // REXDR v2 control plane

@@ -32,9 +32,7 @@ GitHub  : github.com/rayyan-umair/rexdr
 # -- Standard Library --------------------------------------------------------
 import asyncio
 import json
-import subprocess
 import threading
-import os
 import logging
 import yaml
 from contextlib import asynccontextmanager
@@ -47,6 +45,7 @@ import zmq.asyncio
 
 # -- Internal ----------------------------------------------------------------
 from rexdr_core.accounts import is_domain_controller
+from rexdr_core.collector import CollectorState, read_json_lines, supervise
 from rexdr_core.retention import retention_loop
 from rexdr_core.entity_store_client import EntityStoreClient
 from rexdr_core.identity import ENGINE_ZMQ_TOPICS, EngineID
@@ -65,6 +64,7 @@ logger = logging.getLogger(__name__)
 db            = IdentityDatabase(data_dir=settings.data_dir)
 entity_store  = EntityStoreClient(base_url="http://entity-store:8008")
 detector      = IdentityDetections(db=db)
+collector     = CollectorState("collector")
 entity_mgr    = IdentityEntityManager(db=db, entity_store=entity_store)
 snapshot_engine = DomainSnapshotEngine(db=db)
 
@@ -110,11 +110,14 @@ def normalize_ad_event(raw: dict) -> NormalizedTelemetryPayload | None:
     # normalizing any later would leave detections and entity observations
     # keyed differently for the same account. The description keeps the raw
     # value so nothing is lost from the event record itself.
-    raw_username = raw.get("username") or raw.get("target_username")
+    # Changes to permissions, rights and policy name the person as the Subject only.
+    raw_username = (raw.get("username") or raw.get("target_username")
+                    or (raw.get("event_data") or {}).get("SubjectUserName"))
 
     return NormalizedTelemetryPayload(
         engine_id         = EngineID.IDENTITY,
         timestamp         = raw.get("time_created", datetime.now(timezone.utc)),
+        source_ip         = ((raw.get("event_data") or {}).get("IpAddress") or "").removeprefix("::ffff:").strip("-") or None,
         destination_host  = raw.get("computer") or raw.get("target_host"),
         username          = normalize_username(raw_username),
         event_type        = event_type,
@@ -176,7 +179,7 @@ async def _event_pipeline_cycle() -> None:
                 continue
 
             db.insert_normalized_event(payload)
-            detections = detector.run(payload)
+            detections = [d for d in detector.run(payload) if not db.absorb_repeat(d)]
 
             for detection in detections:
                 db.insert_detection(detection)
@@ -269,47 +272,9 @@ async def _broadcast_detection(detection_data: dict) -> None:
         logger.debug("WebSocket broadcast error - error=%s", str(e))
 
 def collector_worker() -> None:
-    """
-    Launches the Go AD collector as a subprocess and reads its stdout
-    line by line. Each line is a JSON-encoded raw AD security event.
-    Runs on a dedicated background thread since the read loop blocks.
-    """
-    logger.info("Starting AD collector subprocess")
+    """Runs the Go AD collector for as long as the engine lives (see rexdr_core.collector)."""
+    supervise(collector, lambda: read_json_lines(["/usr/local/bin/rexdr-ad-collector"], db.insert_raw_event, "collector"))
 
-    env = os.environ.copy()
-
-    process = subprocess.Popen(
-        ["/usr/local/bin/rexdr-ad-collector"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        bufsize=1,
-        env=env,
-    )
-
-    def read_stderr():
-        for line in process.stderr:
-            logger.info("[collector] %s", line.rstrip())
-
-    threading.Thread(target=read_stderr, daemon=True).start()
-
-    for line in process.stdout:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-            db.insert_raw_event(event)
-        except json.JSONDecodeError:
-            logger.warning("Collector produced non-JSON line - line=%s", line[:200])
-        except Exception as e:
-            logger.error("Failed to insert collector event - error=%s", str(e))
-
-    process.wait()
-    logger.error(
-        "Collector subprocess exited - return_code=%d",
-        process.returncode,
-    )
 
 # ============================================================================
 # Lifespan
@@ -361,7 +326,7 @@ async def lifespan(app):
 
 
 def main() -> None:
-    app = create_app(db=db)
+    app = create_app(db=db, collector=collector)
     app.router.lifespan_context = lifespan
     uvicorn.run(
         app,

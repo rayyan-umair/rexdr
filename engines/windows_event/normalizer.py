@@ -27,6 +27,7 @@ import logging
 from datetime import datetime, timezone
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.accounts import normalize_username
 from rexdr_core.identity import EngineID
 from rexdr_core.schemas import AlertSeverity, NormalizedTelemetryPayload
 
@@ -89,6 +90,7 @@ SECURITY_EVENT_MAP: dict[int, tuple[str, str, AlertSeverity]] = {
 
     # -- Audit policy events -------------------------------------------------
     4719: ("audit_policy_changed",  "System audit policy changed",                  AlertSeverity.HIGH),
+    1102: ("audit_log_cleared",     "Security audit log cleared",                   AlertSeverity.CRITICAL),
     4907: ("audit_settings_changed", "Audit settings on object changed",            AlertSeverity.MEDIUM),
 
     # -- Credential access ---------------------------------------------------
@@ -105,13 +107,18 @@ SYSTEM_EVENT_MAP: dict[int, tuple[str, str, AlertSeverity]] = {
     7040: ("service_start_type_changed", "Service start type changed",              AlertSeverity.MEDIUM),
     7045: ("new_service_installed", "New service installed",                        AlertSeverity.HIGH),
     104:  ("event_log_cleared",     "Event log cleared",                            AlertSeverity.CRITICAL),
-    1102: ("audit_log_cleared",     "Security audit log cleared",                   AlertSeverity.CRITICAL),
 }
 
 APPLICATION_EVENT_MAP: dict[int, tuple[str, str, AlertSeverity]] = {
     1000: ("application_error",     "Application error",                            AlertSeverity.LOW),
     1001: ("application_crash",     "Application crash",                            AlertSeverity.LOW),
     1026: ("net_runtime_error",     ".NET runtime error",                           AlertSeverity.INFO),
+}
+
+# Sign-in events: the account signing in is the Target, not the Subject
+SIGN_IN_EVENTS = {
+    "successful_logon", "failed_logon", "logoff", "explicit_credential_logon", "kerberos_tgt_request",
+    "kerberos_service_ticket", "kerberos_pre_auth_failed", "ntlm_logon_attempt", "account_locked_out",
 }
 
 # Logon type codes to human-readable names
@@ -184,7 +191,7 @@ class WindowsEventNormalizer:
         # Extract identity fields from the event data dict
         event_data = raw.get("event_data", {}) or {}
 
-        username        = self._extract_username(event_data)
+        username        = self._extract_username(event_data, event_type)
         source_ip       = self._extract_ip(event_data, "IpAddress") or raw.get("target_ip")
         destination_ip  = raw.get("target_ip")
         source_host     = self._extract_string(event_data, "WorkstationName") or raw.get("computer")
@@ -245,16 +252,28 @@ class WindowsEventNormalizer:
             return APPLICATION_EVENT_MAP
         return {}
 
-    def _extract_username(self, event_data: dict) -> str | None:
-        for key in ("SubjectUserName", "TargetUserName", "UserName"):
-            val = event_data.get(key)
-            if val and val not in ("-", "ANONYMOUS LOGON", ""):
-                return val
+    def _extract_username(self, event_data: dict, event_type: str) -> str | None:
+        """
+        The account the event is about. Windows names two: Subject (who asked)
+        and Target. For a sign-in the person is the Target - the Subject is
+        only the computer that reported it. For everything else (a group
+        change, a new service, a cleared log) the person is the Subject.
+        Written the same way as the identity engine writes it, so detections
+        from both correlate; None for computer and built-in accounts.
+        """
+        first, second = "SubjectUserName", "TargetUserName"
+        if event_type in SIGN_IN_EVENTS:
+            first, second = second, first
+        for key in (first, second, "UserName"):
+            value = event_data.get(key)
+            if value and value != "-":
+                # a sign-in by a computer or built-in account is not the Subject's
+                return normalize_username(value)
         return None
 
     def _extract_ip(self, event_data: dict, key: str) -> str | None:
-        val = event_data.get(key, "")
-        if val and val not in ("-", "::1", "127.0.0.1", ""):
+        val = (event_data.get(key) or "").removeprefix("::ffff:")   # Kerberos events write IPv4 this way
+        if val and val not in ("-", "::1", "127.0.0.1"):
             return val
         return None
 

@@ -12,7 +12,7 @@
 # -----------------------------------------------------------------------------
 # Stage 1 - Build Go harvester
 # -----------------------------------------------------------------------------
-FROM golang:1.21-alpine AS harvester-builder
+FROM golang:1.27-alpine AS harvester-builder
 
 WORKDIR /build
 

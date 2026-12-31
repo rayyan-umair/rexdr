@@ -79,6 +79,10 @@ class AssuranceRunner:
     def context(self, tenant_id: str, engine_urls: dict[str, str]) -> checks.CheckContext:
         excepted = {ex["scope_id"] for ex in self.db.exceptions(tenant_id, active_only=True)
                     if ex["scope_type"] in ("asset", "finding", "detection", "zone")}
+        # The provider's own zones and servers must not show up in a hosted
+        # organisation's results: each has its own folder of the same files.
+        config_dir = (settings.targets_config_path.parent if tenant_id == DEFAULT_TENANT
+                      else settings.tenants_config_path.parent / "tenants" / tenant_id)
         return checks.CheckContext(
             tenant_id=tenant_id,
             engines=EngineAPI(urls=engine_urls, headers=internal_headers("assurance", tenant_id)),
@@ -87,7 +91,7 @@ class AssuranceRunner:
             services={"vault": settings.vault_url, "gateway": settings.gateway_url,
                       "validation": engine_urls.get("validation", settings.validation_url)},
             excepted=excepted,
-            config_dir=settings.targets_config_path.parent,
+            config_dir=config_dir,
             validation_max_age_days=settings.validation_max_age_days,
         )
 

@@ -25,10 +25,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 # -- Third Party -------------------------------------------------------------
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from pydantic import BaseModel
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.engine_api import MAX_ROWS
 from rexdr_core.identity import METADATA, VERSION, EngineID
 from rexdr_core.schemas import AlertSeverity, DetectionStatus
 from rexdr_core.security import ServiceAuthMiddleware
@@ -146,9 +147,7 @@ def create_app(db: AssetDiscoveryDatabase) -> FastAPI:
         return asset
 
     @app.get("/detections", response_model=DetectionsResponse, tags=["Detections"])
-    async def get_detections(limit: int = 50, severity: str | None = None) -> DetectionsResponse:
-        if limit > 500:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 500.")
+    async def get_detections(limit: int = Query(50, ge=1, le=MAX_ROWS), severity: str | None = None) -> DetectionsResponse:
 
         severity_filter = None
         if severity:

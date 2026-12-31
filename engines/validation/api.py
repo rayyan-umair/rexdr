@@ -17,7 +17,7 @@ GitHub  : github.com/rayyan-umair/rexdr
 """
 
 # -- Third Party -------------------------------------------------------------
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 # -- Internal ----------------------------------------------------------------
@@ -64,8 +64,8 @@ def create_app(db: ValidationDatabase, runner: ValidationRunner) -> FastAPI:
                 "blocked": [{"test_id": r["test_id"], "reason": r["reason"]} for r in rows if r["status"] == "blocked"]}
 
     @app.get("/runs", tags=["Runs"])
-    async def runs(limit: int = 200, test_id: str | None = None, principal: Principal = Depends(get_principal)) -> dict:
-        return {"runs": db.runs(min(limit, 1000), test_id)}
+    async def runs(limit: int = Query(200, ge=1, le=1000), test_id: str | None = None, principal: Principal = Depends(get_principal)) -> dict:
+        return {"runs": db.runs(limit, test_id)}
 
     @app.post("/catalog/reload", tags=["Tests"])
     async def reload(principal: Principal = Depends(require_roles(Role.RESPONDER))) -> dict:

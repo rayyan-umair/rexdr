@@ -65,7 +65,6 @@ ENGINE_DISPLAY_NAMES = {
     "frontend":        "Frontend",
     "nginx":           "Gateway",
     "entity_store":    "Entity Store",
-    "windows-event":   "Windows Event Intelligence",
 }
 
 

@@ -97,10 +97,13 @@ export default function EngineView({ onAskAI }) {
   const hasDetectionsEndpoint = typeof client?.detections === "function";
 
   const { data: detectionsData } = usePolling(
-    () => (hasDetectionsEndpoint ? client.detections(30) : Promise.resolve({ detections: [] })),
+    () => (hasDetectionsEndpoint ? client.detections(200) : Promise.resolve({ detections: [] })),
     20000,
     [engineId]
   );
+
+  const { data: health } = usePolling(() => client.health(), 30000, [engineId]);
+  const collector = health?.collector;
 
   const isAssetDiscovery = engineId === "asset_discovery";
   const isSiem = engineId === "siem";
@@ -147,11 +150,11 @@ export default function EngineView({ onAskAI }) {
   }
 
   const stats = statsData?.stats || {};
-  // Hide anything triaged in this session immediately - the poll would
-  // otherwise leave the row visible for up to 20 seconds after the click.
+  // The API also returns reviewed detections (they stay on record). Anything
+  // reviewed in this session is hidden at once, without waiting for the poll.
   const detections = (detectionsData?.detections || []).filter(
-    (d) => !triagedIds.has(d.detection_id)
-  );
+    (d) => (d.status ?? "open") === "open" && !triagedIds.has(d.detection_id)
+  ).slice(0, 50);
   const assets = assetsData?.assets || [];
   const chains = chainsData?.chains || [];
   const cases = casesData?.cases || [];
@@ -170,8 +173,18 @@ export default function EngineView({ onAskAI }) {
           </div>
         </div>
 
+        {collector && !collector.running && (
+          <div role="status" style={{ display: "flex", gap: "10px", margin: "16px 20px 0", padding: "11px 14px", borderRadius: "10px", border: `1px solid ${colors.medium}`, fontSize: "13px", color: colors.textPrimary }}>
+            <AlertTriangle size={16} color={colors.medium} style={{ flexShrink: 0, marginTop: "1px" }} />
+            <div>
+              This engine is running, but no data is reaching it. An administrator can check its settings in Setup.
+              <div style={{ color: colors.textTertiary, marginTop: "3px" }}>{collector.last_error}</div>
+            </div>
+          </div>
+        )}
+
         <div style={{ display: "flex", gap: "12px", padding: "20px", flexWrap: "wrap" }}>
-          {Object.entries(stats).map(([key, value]) => (
+          {Object.entries(stats).filter(([, value]) => typeof value !== "object").map(([key, value]) => (
             <StatTile
               key={key}
               label={key.replace(/_/g, " ")}

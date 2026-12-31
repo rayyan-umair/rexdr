@@ -24,6 +24,10 @@ LABEL version="2.0.0"
 
 WORKDIR /build
 
+# Exact versions for this image and every engine built on it
+COPY constraints.txt /constraints.txt
+ENV PIP_CONSTRAINT=/constraints.txt PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_ROOT_USER_ACTION=ignore
+
 RUN pip install --no-cache-dir build
 
 COPY pyproject.toml ./

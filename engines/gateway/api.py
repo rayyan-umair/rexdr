@@ -35,7 +35,7 @@ from datetime import timedelta
 from typing import Any
 
 # -- Third Party -------------------------------------------------------------
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -165,7 +165,9 @@ def create_app(db: GatewayDatabase, fleet_state: dict[str, Any]) -> FastAPI:
 
     async def current(request: Request) -> Principal:
         principal = await get_principal(request)
-        if not principal.is_service and not session_ok(principal.session_id):
+        if principal.is_service:
+            raise HTTPException(status_code=403, detail="This is for signed-in people.")
+        if not session_ok(principal.session_id):
             raise HTTPException(status_code=401, detail="Session has been signed out.")
         return principal
 
@@ -468,9 +470,9 @@ def create_app(db: GatewayDatabase, fleet_state: dict[str, Any]) -> FastAPI:
         return {"created": body.tenant_id}
 
     @app.get("/audit-log", tags=["Administration"])
-    async def audit_log(limit: int = 200, action: str | None = None,
+    async def audit_log(limit: int = Query(200, ge=1, le=1000), action: str | None = None,
                         principal: Principal = Depends(require_roles(Role.ADMIN, Role.AUDITOR))) -> dict:
-        return {"entries": db.audit_entries(principal.tenant_id, min(limit, 1000), action)}
+        return {"entries": db.audit_entries(principal.tenant_id, limit, action)}
 
     # =========================================================================
     # Fleet and self-assessment

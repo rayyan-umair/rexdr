@@ -5,6 +5,7 @@
 # Date    : 2026-06-24
 # Updated : 2026-12-13 - Rewritten as one list; the setup wizard's files.
 # Updated : 2026-12-09 - The smoke test's credential file, config/tenants.yaml
+config/tenants/
 #           and end-to-end test output.
 # Updated : 2026-12-08 - TLS certificates, private keys, the bootstrap admin
 #           file, licensed framework content and the lab inventory.
@@ -81,3 +82,6 @@ rexdr-ad-collector
 .DS_Store
 Thumbs.db
 *.swp
+
+# -- Diagnostics (scripts/diagnostics.py) ---------------------------------------
+rexdr-diagnostics-*.txt

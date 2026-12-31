@@ -4,6 +4,9 @@
 #
 # Author  : Rayyan Umair
 # Date    : 2026-06-12
+# Updated : 2026-12-30 - Services are checked every 3 seconds while starting (it
+#           was 30, and each waits for the one before it). Logs are capped at 30 MB per service. Needs
+#           Docker 25 or newer.
 # Updated : 2026-12-13 - setup (the console's setup wizard) and the
 #           rexdr_settings volume it writes, mounted read-only everywhere else.
 # Updated : 2026-12-09 - sample-world (profile "sample"): a fictional
@@ -72,11 +75,30 @@ volumes:
     driver: local
 
 # =============================================================================
+# Shared by every service
+# =============================================================================
+
+# Docker keeps container logs for ever by default, which fills the disk
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# =============================================================================
 # REXDR v2 control-plane service template
 # =============================================================================
 
 x-v2-service: &v2-service
   restart: unless-stopped
+  logging: *logging
+  # The test itself comes from each image; start_interval is how often it runs while starting
+  healthcheck:
+    interval: 30s
+    timeout: 10s
+    retries: 3
+    start_period: 60s
+    start_interval: 3s
   networks:
     - rexdr_internal
   extra_hosts:
@@ -119,6 +141,7 @@ x-v2-env: &v2-env
 
 x-common-engine: &common-engine
   restart: unless-stopped
+  logging: *logging
   volumes:
     - rexdr_settings:/settings:ro
     - rexdr_data:/data
@@ -136,11 +159,6 @@ x-common-engine: &common-engine
     AI_API_KEY: "${AI_API_KEY:-}"
     AI_MODEL: "${AI_MODEL:-}"
     AI_BASE_URL: "${AI_BASE_URL:-}"
-  healthcheck:
-    interval: 30s
-    timeout: 10s
-    retries: 3
-    start_period: 20s
 
 # =============================================================================
 # Services
@@ -191,9 +209,10 @@ services:
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
-      timeout: 45s
+      timeout: 25s
       retries: 3
-      start_period: 30s
+      start_period: 60s
+      start_interval: 3s
 
   # ---------------------------------------------------------------------------
   # Entity Store Service
@@ -209,6 +228,7 @@ services:
       context: ./engines/entity_store
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging: *logging
     networks:
       - rexdr_internal
     volumes:
@@ -230,7 +250,8 @@ services:
       interval: 30s
       timeout: 25s
       retries: 3
-      start_period: 20s
+      start_period: 60s
+      start_interval: 3s
 
   # ---------------------------------------------------------------------------
   # Network Flow Intelligence Engine
@@ -238,6 +259,7 @@ services:
   # ---------------------------------------------------------------------------
   network-flow:
     restart: unless-stopped
+    logging: *logging
     volumes:
       - rexdr_settings:/settings:ro
       - rexdr_data:/data
@@ -273,17 +295,19 @@ services:
       entity-store:
         condition: service_healthy
     healthcheck:
-      interval: 30s
-      timeout: 45s
-      retries: 3
-      start_period: 20s
       test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 25s
+      retries: 3
+      start_period: 60s
+      start_interval: 3s
 
   # ---------------------------------------------------------------------------
   # SIEM Correlation Engine
   # ---------------------------------------------------------------------------
   siem:
     restart: unless-stopped
+    logging: *logging
     container_name: rexdr-siem
     build:
       context: ./engines/siem
@@ -328,11 +352,12 @@ services:
       identity:
         condition: service_healthy
     healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
       interval: 30s
       timeout: 25s
       retries: 3
-      start_period: 20s
-      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      start_period: 60s
+      start_interval: 3s
 
   # ---------------------------------------------------------------------------
   # DNS Behavioral Intelligence Engine
@@ -340,6 +365,7 @@ services:
   # ---------------------------------------------------------------------------
   dns:
     restart: unless-stopped
+    logging: *logging
     volumes:
       - rexdr_settings:/settings:ro
       - rexdr_data:/data
@@ -378,11 +404,12 @@ services:
       entity-store:
         condition: service_healthy
     healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8003/health"]
       interval: 30s
       timeout: 25s
       retries: 3
-      start_period: 20s
-      test: ["CMD", "curl", "-f", "http://localhost:8003/health"]
+      start_period: 60s
+      start_interval: 3s
 
   # ---------------------------------------------------------------------------
   # Active Directory Intelligence Engine
@@ -418,12 +445,18 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8004/health"]
+      interval: 30s
+      timeout: 25s
+      retries: 3
+      start_period: 60s
+      start_interval: 3s
 
   # ---------------------------------------------------------------------------
   # Incident Response Orchestration Engine
   # ---------------------------------------------------------------------------
   response:
     restart: unless-stopped
+    logging: *logging
     container_name: rexdr-response
     build:
       context: ./engines/response
@@ -467,11 +500,12 @@ services:
       identity:
         condition: service_healthy
     healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8005/health"]
       interval: 30s
       timeout: 25s
       retries: 3
-      start_period: 30s
-      test: ["CMD", "curl", "-f", "http://localhost:8005/health"]
+      start_period: 60s
+      start_interval: 3s
 
   # ---------------------------------------------------------------------------
   # Network Discovery Engine
@@ -479,6 +513,7 @@ services:
   # ---------------------------------------------------------------------------
   asset-discovery:
     restart: unless-stopped
+    logging: *logging
     volumes:
       - rexdr_settings:/settings:ro
       - rexdr_data:/data
@@ -515,11 +550,12 @@ services:
       entity-store:
         condition: service_healthy
     healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8006/health"]
       interval: 30s
       timeout: 25s
       retries: 3
-      start_period: 30s
-      test: ["CMD", "curl", "-f", "http://localhost:8006/health"]
+      start_period: 60s
+      start_interval: 3s
 
   # ---------------------------------------------------------------------------
   # Vulnerability Intelligence Engine
@@ -553,6 +589,11 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8007/health"]
+      interval: 30s
+      timeout: 25s
+      retries: 3
+      start_period: 60s
+      start_interval: 3s
 
   # ===========================================================================
   # REXDR v2 - Control plane
@@ -731,6 +772,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging: *logging
     networks:
       - rexdr_internal
     expose:
@@ -757,15 +799,17 @@ services:
       interval: 30s
       timeout: 25s
       retries: 3
-      start_period: 30s
+      start_period: 60s
+      start_interval: 3s
 
   # ---------------------------------------------------------------------------
   # Nginx Gateway
   # ---------------------------------------------------------------------------
   nginx:
     container_name: rexdr-nginx
-    image: nginx:1.27-alpine   # http2 on; needs 1.25.1 or later
+    image: nginx:1.30-alpine   # the stable branch; `http2 on;` needs 1.25.1 or later
     restart: unless-stopped
+    logging: *logging
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
@@ -805,5 +849,7 @@ services:
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost/health"]
       interval: 30s
-      timeout: 10s
+      timeout: 25s
       retries: 3
+      start_period: 60s
+      start_interval: 3s

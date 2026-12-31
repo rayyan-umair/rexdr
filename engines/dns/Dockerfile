@@ -9,7 +9,7 @@
 # Stage 2 : Python intelligence layer with rexdr_core wheel installed
 # =============================================================================
 
-FROM golang:1.21-bookworm AS sniffer-builder
+FROM golang:1.27-bookworm AS sniffer-builder
 
 # gopacket's pcap bindings require cgo, which needs a C compiler and
 # libpcap's development headers to link against. CGO_ENABLED=0 (used

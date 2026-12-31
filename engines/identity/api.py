@@ -26,20 +26,19 @@ GitHub  : github.com/rayyan-umair/rexdr
 # -- Standard Library --------------------------------------------------------
 import asyncio
 import logging
-import secrets
-import string
 from datetime import datetime, timezone
 from typing import Any
 
 # -- Third Party -------------------------------------------------------------
 import yaml
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Depends
-from ldap3 import Server, Connection, ALL, MODIFY_REPLACE
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Depends, Query
 from pydantic import BaseModel
 
 # -- Internal ----------------------------------------------------------------
-from rexdr_core.accounts import directory_user, is_domain_controller
-from identity.domain_snapshot import LDAP_CONNECT_TIMEOUT, LDAP_RECEIVE_TIMEOUT
+from rexdr_core.engine_api import MAX_ROWS
+from rexdr_core.collector import CollectorState
+from rexdr_core.accounts import is_domain_controller
+from identity.lockdown import AccountNotFound, LockdownFailed, reset_password, set_enabled
 from rexdr_core.identity import METADATA, VERSION, EngineID
 from rexdr_core.security import ServiceAuthMiddleware, require_internal
 from rexdr_core.schemas import AlertSeverity, DetectionStatus
@@ -61,6 +60,7 @@ class HealthResponse(BaseModel):
     version:    str
     timestamp:  datetime
     db_healthy: bool
+    collector:  dict[str, Any] | None = None
     stats:      dict[str, Any]
 
 
@@ -127,7 +127,7 @@ class ConnectionManager:
 
 
 # ============================================================================
-# Lockdown helpers - shared logic for both endpoints
+# Lockdown targets
 # ============================================================================
 
 def _load_dc_targets() -> list[str]:
@@ -149,7 +149,7 @@ def _load_dc_targets() -> list[str]:
 # App factory
 # ============================================================================
 
-def create_app(db: IdentityDatabase) -> FastAPI:
+def create_app(db: IdentityDatabase, collector: CollectorState | None = None) -> FastAPI:
     """Create and configure the FastAPI application for the Identity engine."""
 
     app = FastAPI(
@@ -183,6 +183,7 @@ def create_app(db: IdentityDatabase) -> FastAPI:
             version    = VERSION,
             timestamp  = datetime.now(timezone.utc),
             db_healthy = db_healthy,
+            collector  = collector.as_dict() if collector else None,
             stats      = stats,
         )
 
@@ -191,10 +192,8 @@ def create_app(db: IdentityDatabase) -> FastAPI:
     # -------------------------------------------------------------------------
 
     @app.get("/detections", response_model=DetectionsResponse, tags=["Detections"])
-    async def get_detections(limit: int = 50, severity: str | None = None) -> DetectionsResponse:
+    async def get_detections(limit: int = Query(50, ge=1, le=MAX_ROWS), severity: str | None = None) -> DetectionsResponse:
         """Get recent detections, optionally filtered by severity."""
-        if limit > 500:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 500.")
 
         severity_filter = None
         if severity:
@@ -228,13 +227,11 @@ def create_app(db: IdentityDatabase) -> FastAPI:
     # -------------------------------------------------------------------------
 
     @app.get("/entities", response_model=EntitiesResponse, tags=["Entities"])
-    async def get_entities(limit: int = 200) -> EntitiesResponse:
+    async def get_entities(limit: int = Query(200, ge=1, le=MAX_ROWS)) -> EntitiesResponse:
         """
         Get every account this engine is tracking, highest risk first,
         including group membership and authentication history.
         """
-        if limit > 1000:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 1000.")
 
         entities = db.get_entities(limit=limit)
         return EntitiesResponse(
@@ -245,10 +242,8 @@ def create_app(db: IdentityDatabase) -> FastAPI:
         )
 
     @app.get("/computers", response_model=ComputersResponse, tags=["Entities"])
-    async def get_computers(limit: int = 500) -> ComputersResponse:
+    async def get_computers(limit: int = Query(500, ge=1, le=MAX_ROWS)) -> ComputersResponse:
         """Get every computer object joined to the domain."""
-        if limit > 2000:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 2000.")
 
         computers = db.get_computers(limit=limit)
         return ComputersResponse(
@@ -275,196 +270,38 @@ def create_app(db: IdentityDatabase) -> FastAPI:
     # Account lockdown - called by the Response engine during containment
     # -------------------------------------------------------------------------
 
-    @app.post("/lockdown/disable", tags=["Lockdown"], dependencies=[Depends(require_internal)])
-    async def disable_account(request: LockdownRequest) -> dict:
-        """
-        Disable an Active Directory account as part of automated
-        containment. Called by the Response engine's playbook executor.
-        Sets the ACCOUNTDISABLE bit on userAccountControl via LDAP using
-        the same credentials configured for domain snapshot collection.
-        """
-        targets = _load_dc_targets()
+    # Plain functions, not async: LDAP blocks, and FastAPI runs these on a worker
+    # thread, so a slow domain controller never stalls the rest of the engine.
 
-        if not targets:
-            raise HTTPException(status_code=503, detail="No domain controller targets configured.")
-
+    def _locked_down(action) -> None:
         try:
-            server = Server(
-                targets[0],
-                port=settings.ldap_port,
-                use_ssl=settings.ldap_use_ssl,
-                get_info=ALL,
-                connect_timeout=LDAP_CONNECT_TIMEOUT,
-            )
-            conn = Connection(
-                server,
-                user=directory_user(settings.winrm_username, settings.ldap_domain),
-                password=settings.winrm_password,
-                auto_bind=True,
-                auto_referrals=False,
-                receive_timeout=LDAP_RECEIVE_TIMEOUT,
-            )
+            action()
+        except AccountNotFound as e:
+            raise HTTPException(status_code=404, detail=f"Account {e} not found.") from e
+        except LockdownFailed as e:
+            logger.error("Lockdown failed - %s", str(e))
+            raise HTTPException(status_code=502, detail=str(e)) from e
 
-            search_filter = f"(&(objectClass=user)(sAMAccountName={request.username}))"
-            conn.search(
-                search_base=settings.ldap_base_dn,
-                search_filter=search_filter,
-                attributes=["userAccountControl"],
-            )
-
-            if not conn.entries:
-                conn.unbind()
-                raise HTTPException(status_code=404, detail=f"Account {request.username} not found.")
-
-            entry_dn = conn.entries[0].entry_dn
-            current_uac = int(conn.entries[0].userAccountControl.value)
-            # 0x2 (ACCOUNTDISABLE) bit set - disables the account
-            new_uac = current_uac | 2
-
-            conn.modify(entry_dn, {"userAccountControl": [(MODIFY_REPLACE, [new_uac])]})
-            conn.unbind()
-
-            logger.warning(
-                "AD account disabled via lockdown endpoint - username=%s",
-                request.username,
-            )
-            return {"disabled": True, "username": request.username}
-
-        except HTTPException:
-            raise
-        except Exception as e:
-            logger.error(
-                "Account disable failed - username=%s error=%s",
-                request.username, str(e),
-            )
-            raise HTTPException(status_code=500, detail=f"Failed to disable account: {str(e)}")
+    @app.post("/lockdown/disable", tags=["Lockdown"], dependencies=[Depends(require_internal)])
+    def disable_account(request: LockdownRequest) -> dict:
+        """Disable an Active Directory account: an approved containment action."""
+        _locked_down(lambda: set_enabled(_load_dc_targets(), request.username, False))
+        return {"disabled": True, "username": request.username}
 
     @app.post("/lockdown/enable", tags=["Lockdown"], dependencies=[Depends(require_internal)])
-    async def enable_account(request: LockdownRequest) -> dict:
-        """
-        Re-enable an Active Directory account. Called only by the Response
-        engine when a responder rolls back an approved containment action.
-        """
-        targets = _load_dc_targets()
-
-        if not targets:
-            raise HTTPException(status_code=503, detail="No domain controller targets configured.")
-
-        try:
-            server = Server(
-                targets[0],
-                port=settings.ldap_port,
-                use_ssl=settings.ldap_use_ssl,
-                get_info=ALL,
-                connect_timeout=LDAP_CONNECT_TIMEOUT,
-            )
-            conn = Connection(
-                server,
-                user=directory_user(settings.winrm_username, settings.ldap_domain),
-                password=settings.winrm_password,
-                auto_bind=True,
-                auto_referrals=False,
-                receive_timeout=LDAP_RECEIVE_TIMEOUT,
-            )
-
-            search_filter = f"(&(objectClass=user)(sAMAccountName={request.username}))"
-            conn.search(
-                search_base=settings.ldap_base_dn,
-                search_filter=search_filter,
-                attributes=["userAccountControl"],
-            )
-
-            if not conn.entries:
-                conn.unbind()
-                raise HTTPException(status_code=404, detail=f"Account {request.username} not found.")
-
-            entry_dn = conn.entries[0].entry_dn
-            current_uac = int(conn.entries[0].userAccountControl.value)
-            # 0x2 (ACCOUNTDISABLE) bit cleared - re-enables the account (v2 rollback)
-            new_uac = current_uac & ~2
-
-            conn.modify(entry_dn, {"userAccountControl": [(MODIFY_REPLACE, [new_uac])]})
-            conn.unbind()
-
-            logger.warning(
-                "AD account re-enabled via lockdown endpoint - username=%s",
-                request.username,
-            )
-            return {"enabled": True, "username": request.username}
-
-        except HTTPException:
-            raise
-        except Exception as e:
-            logger.error(
-                "Account enable failed - username=%s error=%s",
-                request.username, str(e),
-            )
-            raise HTTPException(status_code=500, detail=f"Failed to enable account: {str(e)}")
+    def enable_account(request: LockdownRequest) -> dict:
+        """Enable an account again: the rollback of a containment."""
+        _locked_down(lambda: set_enabled(_load_dc_targets(), request.username, True))
+        return {"enabled": True, "username": request.username}
 
     @app.post("/lockdown/revoke-tickets", tags=["Lockdown"], dependencies=[Depends(require_internal)])
-    async def revoke_tickets(request: LockdownRequest) -> dict:
+    def revoke_tickets(request: LockdownRequest) -> dict:
         """
-        Revoke all active Kerberos tickets for an account, forcing
-        re-authentication on next access attempt. Implemented by
-        resetting the account password via LDAPS, which invalidates
-        existing TGTs domain-wide on supported AD configurations.
-        Called by the Response engine's playbook executor.
-
-        Note: this endpoint requires LDAPS (port 636 with a valid
-        certificate on the domain controller) regardless of the
-        ldap_use_ssl setting elsewhere, since password modification
-        over plain LDAP is rejected by Active Directory.
+        End an account's Kerberos tickets by resetting its password. Needs
+        LDAPS (port 636) on the domain controller whatever ldap_use_ssl says.
         """
-        targets = _load_dc_targets()
-
-        if not targets:
-            raise HTTPException(status_code=503, detail="No domain controller targets configured.")
-
-        try:
-            server = Server(targets[0], port=636, use_ssl=True, get_info=ALL, connect_timeout=LDAP_CONNECT_TIMEOUT)
-            conn = Connection(
-                server,
-                user=directory_user(settings.winrm_username, settings.ldap_domain),
-                password=settings.winrm_password,
-                auto_bind=True,
-                auto_referrals=False,
-                receive_timeout=LDAP_RECEIVE_TIMEOUT,
-            )
-
-            search_filter = f"(&(objectClass=user)(sAMAccountName={request.username}))"
-            conn.search(
-                search_base=settings.ldap_base_dn,
-                search_filter=search_filter,
-                attributes=["distinguishedName"],
-            )
-
-            if not conn.entries:
-                conn.unbind()
-                raise HTTPException(status_code=404, detail=f"Account {request.username} not found.")
-
-            entry_dn = conn.entries[0].entry_dn
-
-            # Random password reset invalidates existing Kerberos tickets
-            alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
-            new_password = "".join(secrets.choice(alphabet) for _ in range(20))
-
-            conn.extend.microsoft.modify_password(entry_dn, new_password)
-            conn.unbind()
-
-            logger.warning(
-                "Kerberos tickets revoked via password reset - username=%s",
-                request.username,
-            )
-            return {"revoked": True, "username": request.username}
-
-        except HTTPException:
-            raise
-        except Exception as e:
-            logger.error(
-                "Ticket revocation failed - username=%s error=%s",
-                request.username, str(e),
-            )
-            raise HTTPException(status_code=500, detail=f"Failed to revoke tickets: {str(e)}")
+        _locked_down(lambda: reset_password(_load_dc_targets(), request.username))
+        return {"revoked": True, "username": request.username}
 
     # -------------------------------------------------------------------------
     # Platform info

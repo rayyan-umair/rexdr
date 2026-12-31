@@ -26,9 +26,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 # -- Third Party -------------------------------------------------------------
-import duckdb
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.connection import GuardedConnection
 from rexdr_core.identity import EngineID
 from rexdr_core.schemas import (
     Entity,
@@ -65,7 +65,7 @@ class EntityStore:
         self.data_dir = data_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.data_dir / ENTITY_DB_FILENAME
-        self.conn: duckdb.DuckDBPyConnection | None = None
+        self.conn: GuardedConnection | None = None
 
     # -------------------------------------------------------------------------
     # Connection management
@@ -73,7 +73,7 @@ class EntityStore:
 
     def connect(self) -> None:
         """Open the entity store database and initialize the schema."""
-        self.conn = duckdb.connect(str(self.db_path))
+        self.conn = GuardedConnection(str(self.db_path))
         self._schema_init()
         logger.info("EntityStore connected - path=%s", self.db_path)
 
@@ -231,8 +231,11 @@ class EntityStore:
                 last_seen=datetime.now(timezone.utc),
             )
 
-        # Merge observation
-        entity.engine_observations[engine_id.value] = observation
+        # Merge observation. An ordinary event carries no risk; it must not wipe
+        # the risk of an earlier detection, which fades with time instead (formula.py).
+        previous = entity.engine_observations.get(engine_id.value)
+        if observation.risk_contribution > 0 or getattr(previous, "risk_contribution", 0) <= 0:
+            entity.engine_observations[engine_id.value] = observation
 
         # Merge optional fields - only overwrite if new value provided
         if network_zone:

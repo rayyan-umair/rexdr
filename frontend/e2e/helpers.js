@@ -127,7 +127,9 @@ export function watch(page, { allow = [] } = {}) {
   const problems = [];
   const allowed = (text) => allow.some((pattern) => pattern.test(text));
   // Expected, not faults: nginx pacing sign-ins (429 on /auth/login, which
-  // signIn waits out) and "who am I?" answering 401 while signed out. The
+  // signIn waits out), an authenticator code that was just used (401 on
+  // /auth/login; signIn waits for the next one, and throws on any other
+  // refusal) and "who am I?" answering 401 while signed out. The
   // browser logs each as a console error without its URL, so each such
   // response excuses exactly one console line with its status, whichever
   // of the two events arrives first.
@@ -138,7 +140,8 @@ export function watch(page, { allow = [] } = {}) {
     if (!url.includes("/api/")) return;
     const login429 = res.status() === 429 && url.includes("/api/gateway/auth/login");
     const signedOut = res.status() === 401 && url.includes("/api/gateway/auth/me");
-    if (login429 || signedOut) {
+    const codeUsed = res.status() === 401 && url.includes("/api/gateway/auth/login");
+    if (login429 || codeUsed || signedOut) {
       const line = owed[res.status()].shift();
       if (line) problems.splice(problems.indexOf(line), 1);
       else excused[res.status()] += 1;

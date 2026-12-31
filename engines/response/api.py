@@ -32,10 +32,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 # -- Third Party -------------------------------------------------------------
-from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from pydantic import BaseModel, Field
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.engine_api import MAX_ROWS
 from rexdr_core.identity import METADATA, VERSION, EngineID
 from response.config import settings
 from response.database import ResponseDatabase
@@ -184,9 +185,7 @@ def create_app(db: ResponseDatabase, playbook_engine: PlaybookEngine,
         )
 
     @app.get("/cases", response_model=CasesResponse, tags=["Cases"])
-    async def get_cases(limit: int = 50) -> CasesResponse:
-        if limit > 500:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 500.")
+    async def get_cases(limit: int = Query(50, ge=1, le=MAX_ROWS)) -> CasesResponse:
         cases = _with_meta(db.get_recent_cases(limit=limit))
         return CasesResponse(
             engine    = EngineID.RESPONSE.value,
@@ -283,8 +282,8 @@ def create_app(db: ResponseDatabase, playbook_engine: PlaybookEngine,
     # -------------------------------------------------------------------------
 
     @app.get("/approvals", tags=["Approvals"])
-    async def list_approvals(status: str | None = None, limit: int = 200) -> dict:
-        items = governance.list_approvals(status, min(limit, 2000))
+    async def list_approvals(status: str | None = None, limit: int = Query(200, ge=1, le=MAX_ROWS)) -> dict:
+        items = governance.list_approvals(status, limit)
         return {"count": len(items), "approvals": items}
 
     @app.post("/approvals", tags=["Approvals"])
@@ -335,9 +334,7 @@ def create_app(db: ResponseDatabase, playbook_engine: PlaybookEngine,
             raise HTTPException(status_code=409, detail=str(e))
 
     @app.get("/actions", response_model=ActionsResponse, tags=["Actions"])
-    async def get_actions(limit: int = 100) -> ActionsResponse:
-        if limit > 1000:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 1000.")
+    async def get_actions(limit: int = Query(100, ge=1, le=MAX_ROWS)) -> ActionsResponse:
         actions = db.get_recent_actions(limit=limit)
         return ActionsResponse(
             engine    = EngineID.RESPONSE.value,

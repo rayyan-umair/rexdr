@@ -29,10 +29,12 @@ from pathlib import Path
 from typing import Any
 
 # -- Third Party -------------------------------------------------------------
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from pydantic import BaseModel
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.engine_api import MAX_ROWS
+from rexdr_core.collector import CollectorState
 from rexdr_core.identity import METADATA, VERSION, EngineID
 from rexdr_core.schemas import AlertSeverity, DetectionStatus
 from rexdr_core.security import ServiceAuthMiddleware
@@ -53,6 +55,7 @@ class HealthResponse(BaseModel):
     version:    str
     timestamp:  datetime
     db_healthy: bool
+    collector:  dict[str, Any] | None = None
     stats:      dict[str, Any]
 
 
@@ -122,7 +125,7 @@ class ConnectionManager:
 # App factory
 # ============================================================================
 
-def create_app(db: NetworkFlowDatabase) -> FastAPI:
+def create_app(db: NetworkFlowDatabase, collector: CollectorState | None = None) -> FastAPI:
     """Create and configure the FastAPI application for the Network Flow engine."""
 
     app = FastAPI(
@@ -156,6 +159,7 @@ def create_app(db: NetworkFlowDatabase) -> FastAPI:
             version    = VERSION,
             timestamp  = datetime.now(timezone.utc),
             db_healthy = db_healthy,
+            collector  = collector.as_dict() if collector else None,
             stats      = stats,
         )
 
@@ -164,10 +168,8 @@ def create_app(db: NetworkFlowDatabase) -> FastAPI:
     # -------------------------------------------------------------------------
 
     @app.get("/flows", response_model=FlowsResponse, tags=["Flows"])
-    async def get_flows(limit: int = 100) -> FlowsResponse:
+    async def get_flows(limit: int = Query(100, ge=1, le=MAX_ROWS)) -> FlowsResponse:
         """Get recent network flow records."""
-        if limit > 1000:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 1000.")
 
         flows = db.get_recent_flows(limit=limit)
 
@@ -184,12 +186,10 @@ def create_app(db: NetworkFlowDatabase) -> FastAPI:
 
     @app.get("/detections", response_model=DetectionsResponse, tags=["Detections"])
     async def get_detections(
-        limit:    int = 50,
+        limit: int = Query(50, ge=1, le=MAX_ROWS),
         severity: str | None = None,
     ) -> DetectionsResponse:
         """Get recent detections, optionally filtered by severity."""
-        if limit > 500:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 500.")
 
         severity_filter = None
         if severity:

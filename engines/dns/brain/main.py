@@ -21,9 +21,7 @@ GitHub  : github.com/rayyan-umair/rexdr
 
 # -- Standard Library --------------------------------------------------------
 import asyncio
-import subprocess
 import threading
-import os
 import json
 import logging
 from contextlib import asynccontextmanager
@@ -36,6 +34,7 @@ import zmq.asyncio
 
 # -- Internal ----------------------------------------------------------------
 from rexdr_core.identity import ENGINE_ZMQ_TOPICS, EngineID
+from rexdr_core.collector import CollectorState, read_json_lines, supervise
 from rexdr_core.retention import retention_loop
 from rexdr_core.entity_store_client import EntityStoreClient
 from dns.api import create_app
@@ -54,6 +53,7 @@ db           = DnsDatabase(data_dir=settings.data_dir)
 entity_store  = EntityStoreClient(base_url="http://localhost:8008")
 inspector    = DnsInspector()
 detector     = DnsDetections(db=db)
+collector    = CollectorState("sniffer")
 entity_mgr   = DnsEntityManager(db=db, entity_store=entity_store)
 
 zmq_context:   zmq.asyncio.Context | None = None
@@ -108,7 +108,7 @@ async def _pipeline_cycle() -> None:
             payload = inspector.to_normalized_payload(enriched)
             db.insert_normalized_query(payload)
 
-            detections = detector.run(enriched)
+            detections = [d for d in detector.run(enriched) if not db.absorb_repeat(d)]
             for detection in detections:
                 db.insert_detection(detection)
                 detection_count += 1
@@ -155,47 +155,9 @@ async def _broadcast_query(query_data: dict) -> None:
         logger.debug("WebSocket broadcast error - error=%s", str(e))
 
 def sniffer_worker() -> None:
-    """
-    Launches the Go DNS sniffer as a subprocess and reads its stdout
-    line by line. Each line is a JSON-encoded raw DNS query. Runs on
-    a dedicated background thread since the read loop blocks.
-    """
-    logger.info("Starting DNS sniffer subprocess")
+    """Runs the Go DNS sniffer for as long as the engine lives (see rexdr_core.collector)."""
+    supervise(collector, lambda: read_json_lines(["/usr/local/bin/rexdr-dns-sniffer"], db.insert_raw_query, "sniffer"))
 
-    env = os.environ.copy()
-
-    process = subprocess.Popen(
-        ["/usr/local/bin/rexdr-dns-sniffer"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        bufsize=1,
-        env=env,
-    )
-
-    def read_stderr():
-        for line in process.stderr:
-            logger.info("[sniffer] %s", line.rstrip())
-
-    threading.Thread(target=read_stderr, daemon=True).start()
-
-    for line in process.stdout:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            query = json.loads(line)
-            db.insert_raw_query(query)
-        except json.JSONDecodeError:
-            logger.warning("Sniffer produced non-JSON line - line=%s", line[:200])
-        except Exception as e:
-            logger.error("Failed to insert sniffer query - error=%s", str(e))
-
-    process.wait()
-    logger.error(
-        "Sniffer subprocess exited - return_code=%d",
-        process.returncode,
-    )
 
 @asynccontextmanager
 async def lifespan(app):
@@ -238,7 +200,7 @@ async def lifespan(app):
 
 
 def main() -> None:
-    app = create_app(db=db)
+    app = create_app(db=db, collector=collector)
     app.router.lifespan_context = lifespan
     uvicorn.run(
         app,

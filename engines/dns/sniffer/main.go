@@ -10,6 +10,9 @@ Purpose : Passive DNS capture on UDP/TCP port 53 using gopacket.
           Uses raw IANA numeric values for any gopacket DNS type
           constants that may be undefined in the installed version,
           e.g. case 255 for ANY instead of layers.DNSTypeANY.
+Updated : 2026-12-30 - One event per lookup, for the client that asked: the
+          answer is matched to its question (lookups.go). Before, an answer
+          was reported as a second lookup made by the DNS server.
 Contact : rayyanxumair@gmail.com
 GitHub  : github.com/rayyan-umair/rexdr
 
@@ -26,6 +29,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -61,18 +65,36 @@ func main() {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 
+	lookups := newLookups(emit)
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+
 	for {
 		select {
 		case <-sigCh:
 			log.Println("Shutdown signal received")
 			return
-		case packet := <-packets:
-			processPacket(packet)
+		case now := <-ticker.C:
+			lookups.expire(now)
+		case packet, open := <-packets:
+			if !open {
+				log.Fatalf("Capture ended - iface=%s (interface down?)", iface)
+			}
+			processPacket(packet, lookups, time.Now())
 		}
 	}
 }
 
-func processPacket(packet gopacket.Packet) {
+func emit(event map[string]interface{}) {
+	output, err := json.Marshal(event)
+	if err != nil {
+		log.Printf("JSON marshal error - error=%v", err)
+		return
+	}
+	fmt.Println(string(output))
+}
+
+func processPacket(packet gopacket.Packet, lookups *lookups, now time.Time) {
 	dnsLayer := packet.Layer(layers.LayerTypeDNS)
 	if dnsLayer == nil {
 		return
@@ -88,21 +110,25 @@ func processPacket(packet gopacket.Packet) {
 		return
 	}
 
-	srcIP := networkLayer.NetworkFlow().Src().String()
+	// The client asked: it sends the question and receives the answer
+	flow := networkLayer.NetworkFlow()
+	clientIP := flow.Src().String()
+	if dns.QR {
+		clientIP = flow.Dst().String()
+	}
 
 	for _, q := range dns.Questions {
-		event := buildEvent(dns, q, srcIP)
-		output, err := json.Marshal(event)
-		if err != nil {
-			log.Printf("JSON marshal error - error=%v", err)
-			continue
+		key := fmt.Sprintf("%s|%d|%s|%d", clientIP, dns.ID, strings.ToLower(string(q.Name)), q.Type)
+		if dns.QR {
+			lookups.answered(key, buildEvent(dns, q, clientIP))
+		} else {
+			lookups.asked(key, buildEvent(dns, q, clientIP), now)
 		}
-		fmt.Println(string(output))
 	}
 }
 
-func buildEvent(dns *layers.DNS, q layers.DNSQuestion, srcIP string) map[string]interface{} {
-	responseCode := "NOERROR"
+func buildEvent(dns *layers.DNS, q layers.DNSQuestion, clientIP string) map[string]interface{} {
+	responseCode := noResponse
 	resolvedIPs := []string{}
 
 	if dns.QR {
@@ -115,8 +141,8 @@ func buildEvent(dns *layers.DNS, q layers.DNSQuestion, srcIP string) map[string]
 	}
 
 	return map[string]interface{}{
-		"id":            fmt.Sprintf("%d_%s_%d", time.Now().UnixNano(), srcIP, q.Type),
-		"source_ip":     srcIP,
+		"id":            fmt.Sprintf("%d_%s_%d", time.Now().UnixNano(), clientIP, q.Type),
+		"source_ip":     clientIP,
 		"query_name":    string(q.Name),
 		"query_type":    dnsTypeToString(q.Type),
 		"response_code": responseCode,

@@ -95,7 +95,7 @@ def totp_now(secret_b32: str, at: float | None = None, step: int = 30) -> str:
 
 def totp_counter(secret_b32: str, code: str, window: int = 1, step: int = 30) -> int | None:
     """The time step a code belongs to (current, or one either side for clock drift), or None."""
-    if not code or not code.isdigit():
+    if not (code.isascii() and code.isdigit()):   # isdigit() alone accepts Arabic numerals, say
         return None
     counter = int(time.time() // step)
     for d in range(-window, window + 1):

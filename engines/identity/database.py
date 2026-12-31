@@ -51,7 +51,7 @@ COMPUTER_COLUMNS = [
 RAW_EVENT_COLUMNS = [
     "id", "target_host", "target_ip", "event_id", "time_created",
     "computer", "username", "target_username", "service_name",
-    "encryption_type", "message", "received_at", "processed",
+    "encryption_type", "message", "received_at", "processed", "event_data",
 ]
 
 SNAPSHOT_COLUMNS = ["snapshot_id", "taken_at", "group_name", "members", "member_count"]
@@ -98,6 +98,9 @@ class IdentityDatabase(BaseDatabase):
                 processed       BOOLEAN DEFAULT FALSE
             )
         """)
+
+        # 2026-12-30: the event's own fields (who changed which object, pre-authentication type)
+        self.conn.execute("ALTER TABLE raw_events ADD COLUMN IF NOT EXISTS event_data JSON")
 
         # Normalized telemetry payloads
         self.conn.execute("""
@@ -208,8 +211,8 @@ class IdentityDatabase(BaseDatabase):
             INSERT INTO raw_events (
                 id, target_host, target_ip, event_id, time_created,
                 computer, username, target_username, service_name,
-                encryption_type, message, received_at, processed
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                encryption_type, message, received_at, processed, event_data
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO NOTHING
         """, [
             event.get("id"),
@@ -225,6 +228,7 @@ class IdentityDatabase(BaseDatabase):
             event.get("message"),
             datetime.now(timezone.utc),
             False,
+            json.dumps(event.get("event_data") or {}),
         ])
 
     def mark_raw_event_processed(self, event_id: str) -> None:
@@ -241,7 +245,10 @@ class IdentityDatabase(BaseDatabase):
             LIMIT ?
         """, [limit]).fetchall()
 
-        return [dict(zip(RAW_EVENT_COLUMNS, row)) for row in rows]
+        events = [dict(zip(RAW_EVENT_COLUMNS, row)) for row in rows]
+        for event in events:
+            event["event_data"] = json.loads(event["event_data"] or "{}")
+        return events
 
     # -------------------------------------------------------------------------
     # Normalized event writes
@@ -526,14 +533,22 @@ class IdentityDatabase(BaseDatabase):
     # Read operations
     # -------------------------------------------------------------------------
 
-    def get_recent_tgs_requests(self, username: str, window_minutes: int) -> int:
-        """Count Kerberos service ticket (TGS) requests for a user in the window."""
+    def get_recent_tgs_requests(self, username: str, until: datetime, window_minutes: int) -> int:
+        """
+        Count the service accounts a user requested Kerberos tickets for in
+        the window. Tickets for computers (names ending in $) and krbtgt are
+        everyday sign-in traffic and cannot be roasted, so they don't count.
+        Windows writes the user as name@REALM; the caller passes the
+        canonical name (rexdr_core.accounts).
+        """
         result = self.conn.execute("""
-            SELECT COUNT(*) FROM raw_events
-            WHERE username = ?
+            SELECT COUNT(DISTINCT lower(service_name)) FROM raw_events
+            WHERE lower(split_part(username, '@', 1)) = ?
+            AND NOT ends_with(service_name, '$')
+            AND lower(service_name) <> 'krbtgt'
             AND event_id = 4769
-            AND time_created >= NOW() - INTERVAL '1 minute' * ?
-        """, [username, window_minutes]).fetchone()
+            AND time_created BETWEEN ?::TIMESTAMP - INTERVAL '1 minute' * ? AND ?::TIMESTAMP
+        """, [username, until, window_minutes, until]).fetchone()
         return result[0] if result else 0
 
     def get_known_auth_hosts(self, username: str) -> list[str]:

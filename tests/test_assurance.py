@@ -147,3 +147,11 @@ def test_evidence_pack_zip_is_self_describing(env):
     archive = reports.evidence_zip({"evidence-pack.pdf": pdf}, reports.VERIFY_NOTE)
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
         assert {"evidence-pack.pdf", "manifest.json", "VERIFY.txt"} <= set(z.namelist())
+
+
+def test_a_hosted_organisation_never_sees_the_providers_servers(env, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "tenants_config_path", tmp_path / "config" / "tenants.yaml")
+    monkeypatch.setattr(settings, "targets_config_path", tmp_path / "settings" / "targets.yaml")
+    runner = env[3]
+    assert runner.context("default", {}).config_dir == tmp_path / "settings"
+    assert runner.context("client-a", {}).config_dir == tmp_path / "config" / "tenants" / "client-a"

@@ -31,11 +31,13 @@ from pathlib import Path
 from typing import Any
 
 # -- Third Party -------------------------------------------------------------
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from pydantic import BaseModel
 
 # -- Internal ----------------------------------------------------------------
 from siem.ai_endpoint import router as ai_router
+from rexdr_core.engine_api import MAX_ROWS
+from rexdr_core.detection_store import DetectionStore, mount_detection_routes
 from rexdr_core.identity import METADATA, VERSION, EngineID
 from rexdr_core.security import ServiceAuthMiddleware
 from siem.config import settings
@@ -131,6 +133,7 @@ def create_app(
     db: SiemDatabase,
     sigma_engine: SigmaEngine,
     replay_engine: ReplayEngine,
+    detections: DetectionStore,
 ) -> FastAPI:
     """Create and configure the FastAPI application for the SIEM engine."""
 
@@ -176,14 +179,12 @@ def create_app(
     # -------------------------------------------------------------------------
 
     @app.get("/chains", response_model=ChainsResponse, tags=["Chains"])
-    async def get_chains(limit: int = 50, active_only: bool = False) -> ChainsResponse:
+    async def get_chains(limit: int = Query(50, ge=1, le=MAX_ROWS), active_only: bool = False) -> ChainsResponse:
         """
         Get recent cross-engine attack chains.
         Set active_only=true to get only currently active, uncontained chains.
         This is the primary REXDR output - what no single engine can produce.
         """
-        if limit > 500:
-            raise HTTPException(status_code=400, detail="Limit cannot exceed 500.")
 
         chains = db.get_active_chains() if active_only else db.get_recent_chains(limit=limit)
 
@@ -212,6 +213,12 @@ def create_app(
         if not linked:
             raise HTTPException(status_code=404, detail=f"Chain {chain_id} not found.")
         return {"chain_id": chain_id, "case_file_id": body.case_file_id}
+
+    # -------------------------------------------------------------------------
+    # Detections: Sigma rule matches
+    # -------------------------------------------------------------------------
+
+    mount_detection_routes(app, detections, stats_route=False)
 
     # -------------------------------------------------------------------------
     # Sigma rules
@@ -268,7 +275,7 @@ def create_app(
             # accepted any path on the container's filesystem.
             base = settings.replay_path.parent.resolve()
             replay_path = (base / Path(path).name).resolve()
-            if replay_path.parent != base:
+            if replay_path.parent != base or len(replay_path.name) > 200:
                 raise HTTPException(status_code=400, detail="Replay files must live in the replay directory.")
         result = replay_engine.run_replay(path=replay_path)
         return ReplayResponse(**result)

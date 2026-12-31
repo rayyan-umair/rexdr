@@ -114,6 +114,12 @@ func newWinRMClient(target Target, cfg HarvesterConfig) (*WinRMClient, error) {
 // that point. The function returns the updated checkpoint alongside the
 // events - the caller is responsible for persisting it and passing it back
 // in on the next call.
+//
+// Times leave the server in UTC. TimeCreated is the server's local time: sent
+// as it is but marked Z, every event would be off by the server's UTC offset,
+// and the next query would start hours early or in the future. The id is the
+// log's own record number, because a burst (a password spray, say) writes
+// several events with the same event ID in the same millisecond.
 func collectLog(
 	client *WinRMClient,
 	logName string,
@@ -145,13 +151,18 @@ ForEach-Object {
                 $eventData[$_.Name] = $_.'#text'
             }
         }
+    } elseif ($xml.Event.UserData) {
+        $xml.Event.UserData.FirstChild.ChildNodes | ForEach-Object {
+            $eventData[$_.LocalName] = $_.InnerText
+        }
     }
+    $utc = $_.TimeCreated.ToUniversalTime()
     @{
-        id            = $_.Id.ToString() + '_' + $_.TimeCreated.ToString('yyyyMMddHHmmssfff')
+        id            = $_.MachineName + '_' + $_.LogName + '_' + $_.RecordId + '_' + $utc.ToString('yyyyMMddHHmmssfff')
         event_id      = $_.Id
         log_name      = $_.LogName
         level         = $_.LevelDisplayName
-        time_created  = $_.TimeCreated.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+        time_created  = $utc.ToString('yyyy-MM-ddTHH:mm:ss.fff') + 'Z'
         provider_name = $_.ProviderName
         computer      = $_.MachineName
         user_id       = if ($_.UserId) { $_.UserId.ToString() } else { $null }

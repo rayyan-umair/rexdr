@@ -25,11 +25,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 # -- Third Party -------------------------------------------------------------
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 # -- Internal ----------------------------------------------------------------
 from rexdr_core.database import BaseDatabase
+from rexdr_core.engine_api import MAX_ROWS
 from rexdr_core.schemas import DetectionStatus
 from rexdr_core.security import Principal, Role, get_principal, require_roles
 
@@ -115,17 +116,18 @@ class StatusUpdate(BaseModel):
     status: DetectionStatus
 
 
-def mount_detection_routes(app: FastAPI, store: DetectionStore) -> None:
+def mount_detection_routes(app: FastAPI, store: DetectionStore, stats_route: bool = True) -> None:
     """
     Add the standard /detections endpoints, identical in shape to the v1
     engines. Reading needs a session (or the internal token); changing a
-    detection's status needs an analyst.
+    detection's status needs an analyst. An engine with a /stats of its own
+    passes stats_route=False.
     """
 
     @app.get("/detections", tags=["Detections"])
-    async def detections(limit: int = 100, severity: str | None = None,
+    async def detections(limit: int = Query(100, ge=1, le=MAX_ROWS), severity: str | None = None,
                          principal: Principal = Depends(get_principal)) -> dict:
-        items = store.list(min(limit, 2000), severity)
+        items = store.list(limit, severity)
         return {"engine": store.engine_id, "count": len(items), "detections": items,
                 "timestamp": datetime.now(timezone.utc).isoformat()}
 
@@ -135,6 +137,9 @@ def mount_detection_routes(app: FastAPI, store: DetectionStore) -> None:
         if not store.set_status(detection_id, body.status):
             raise HTTPException(status_code=404, detail="Detection not found.")
         return {"detection_id": detection_id, "status": body.status.value}
+
+    if not stats_route:
+        return
 
     @app.get("/stats", tags=["Platform"])
     async def stats(principal: Principal = Depends(get_principal)) -> dict:

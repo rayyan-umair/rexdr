@@ -60,7 +60,7 @@ from rexdr_core.security import ServiceAuthMiddleware
 # Configuration
 # ============================================================================
 
-CONFIG_DIR = Path(os.environ.get("CONFIG_DIR", "/config"))
+CONFIG_DIR = Path(os.environ.get("CONFIG_DIR", "/config/tenants/sample"))   # written by seed_sample_data.py
 PORT = int(os.environ.get("API_PORT", "8018"))
 SEED = int(os.environ.get("SAMPLE_SEED", "2026"))
 

@@ -4,6 +4,8 @@ retention.py - Hot DuckDB / cold Parquet retention tiers
 
 Author  : Rayyan Umair
 Date    : 2026-12-08
+Updated : 2026-12-30 - Archive names carry the engine, so two engines archiving
+          the same table name in the same second cannot overwrite each other.
 Purpose : Keeps each engine's DuckDB file small and fast by moving rows
           older than DB_RETENTION_DAYS into date-stamped Parquet files in
           the shared archive volume, then deleting them from the hot table.
@@ -63,7 +65,8 @@ def archive_old_rows(db: BaseDatabase, engine_id: EngineID, days: int, archive_d
         count = db.query_one(f"SELECT COUNT(*) FROM {table} WHERE {column} < ?", [cutoff])[0]
         if not count:
             continue
-        target = archive_dir / f"{table}_{stamp}.parquet"
+        # engine in the name: windows_event and identity share this folder and both have a raw_events table
+        target = archive_dir / f"{table}_{engine_id.value}_{stamp}.parquet"
         literal = cutoff.isoformat(sep=" ")
         db.execute(f"COPY (SELECT * FROM {table} WHERE {column} < TIMESTAMP '{literal}') "
                    f"TO '{target}' (FORMAT PARQUET, COMPRESSION ZSTD)")

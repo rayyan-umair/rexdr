@@ -37,76 +37,37 @@ logger = logging.getLogger(__name__)
 
 class AdLockdownClient:
     """
-    Client for the Identity engine's account lockdown endpoints.
-    Note: the Identity engine must expose /lockdown/disable and
-    /lockdown/revoke-tickets endpoints for this client to call.
-    These are defined as part of the Identity engine's API surface.
+    Client for the Identity engine's /lockdown endpoints. Each call returns
+    once Active Directory confirmed the change, and raises RuntimeError with
+    the reason otherwise - the reason ends up in the case and the evidence.
     """
 
     def __init__(self) -> None:
         self.base_url = settings.identity_engine_url
 
-    async def disable_account(self, username: str) -> bool:
-        """
-        Call the Identity engine to disable a compromised AD account.
-        Returns True on success, False on failure.
-        """
-        try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                response = await client.post(
-                    f"{self.base_url}/lockdown/disable",
-                    json={"username": username},
-                    headers=internal_headers("response"),
-                )
-                response.raise_for_status()
-                logger.info("AD account disabled - username=%s", username)
-                return True
-        except Exception as e:
-            logger.error(
-                "AD account disable failed - username=%s error=%s",
-                username, str(e),
-            )
-            return False
+    async def disable_account(self, username: str) -> None:
+        await self._call("disable", username)
 
-    async def enable_account(self, username: str) -> bool:
-        """
-        Re-enable an AD account - the rollback of disable_account. Added in
-        v2 so an approved containment can be reversed by a responder with
-        the same audit trail as the action itself.
-        """
-        try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                response = await client.post(
-                    f"{self.base_url}/lockdown/enable",
-                    json={"username": username},
-                    headers=internal_headers("response"),
-                )
-                response.raise_for_status()
-                logger.info("AD account re-enabled - username=%s", username)
-                return True
-        except Exception as e:
-            logger.error("AD account enable failed - username=%s error=%s", username, str(e))
-            return False
+    async def enable_account(self, username: str) -> None:
+        """The rollback of disable_account."""
+        await self._call("enable", username)
 
-    async def revoke_tickets(self, username: str) -> bool:
-        """
-        Call the Identity engine to revoke all active Kerberos tickets
-        for a compromised account, forcing re-authentication.
-        Returns True on success, False on failure.
-        """
+    async def revoke_tickets(self, username: str) -> None:
+        """Reset the account's password, which ends its Kerberos tickets."""
+        await self._call("revoke-tickets", username)
+
+    async def _call(self, action: str, username: str) -> None:
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                response = await client.post(
-                    f"{self.base_url}/lockdown/revoke-tickets",
-                    json={"username": username},
-                    headers=internal_headers("response"),
-                )
-                response.raise_for_status()
-                logger.info("Kerberos tickets revoked - username=%s", username)
-                return True
-        except Exception as e:
-            logger.error(
-                "Kerberos ticket revocation failed - username=%s error=%s",
-                username, str(e),
-            )
-            return False
+            async with httpx.AsyncClient(timeout=90.0) as client:     # may try several domain controllers
+                response = await client.post(f"{self.base_url}/lockdown/{action}", json={"username": username},
+                                             headers=internal_headers("response"))
+        except httpx.HTTPError as e:
+            raise RuntimeError(f"The identity engine did not answer: {str(e) or type(e).__name__}") from e
+        if response.is_error:
+            try:
+                reason = response.json()["detail"]
+            except (ValueError, KeyError, TypeError):
+                reason = f"HTTP {response.status_code}"
+            logger.error("AD lockdown failed - action=%s username=%s reason=%s", action, username, reason)
+            raise RuntimeError(str(reason))
+        logger.info("AD lockdown done - action=%s username=%s", action, username)

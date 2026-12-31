@@ -255,7 +255,7 @@ function DetectionSection({ data, isChain, sourceEngine }) {
       {(data.timestamp || data.created_at) && (
         <Section icon={Clock} label="WHEN">
           <div style={{ fontSize: "13px", color: colors.textSecondary }}>
-            {format(new Date(data.timestamp || data.created_at), "MMM d, yyyy 'at' HH:mm:ss 'UTC'")}
+            {format(new Date(data.timestamp || data.created_at), "MMM d, yyyy 'at' HH:mm:ss")}
           </div>
         </Section>
       )}
@@ -342,7 +342,7 @@ function CaseSection({ data, onCaseClosed }) {
 
       <Section icon={Clock} label="OPENED">
         <div style={{ fontSize: "13px", color: colors.textSecondary }}>
-          {localCase.created_at && format(new Date(localCase.created_at), "MMM d, yyyy 'at' HH:mm:ss 'UTC'")}
+          {localCase.created_at && format(new Date(localCase.created_at), "MMM d, yyyy 'at' HH:mm:ss")}
           {localCase.analyst ? ` — ${localCase.analyst}` : ""}
         </div>
       </Section>
@@ -372,7 +372,7 @@ function CaseSection({ data, onCaseClosed }) {
           <div style={{ fontSize: "13px", color: colors.textSecondary, lineHeight: 1.6 }}>
             {localCase.resolution}
             <div style={{ fontSize: "11px", color: colors.textTertiary, marginTop: "6px" }}>
-              Closed {localCase.closed_at && format(new Date(localCase.closed_at), "MMM d, yyyy 'at' HH:mm:ss 'UTC'")}
+              Closed {localCase.closed_at && format(new Date(localCase.closed_at), "MMM d, yyyy 'at' HH:mm:ss")}
             </div>
           </div>
         ) : (
@@ -459,7 +459,7 @@ function EntitySection({ entity }) {
       {entity.lastSeen && (
         <Section icon={Clock} label="LAST SEEN">
           <div style={{ fontSize: "13px", color: colors.textSecondary }}>
-            {format(new Date(entity.lastSeen), "MMM d, yyyy 'at' HH:mm:ss 'UTC'")}
+            {format(new Date(entity.lastSeen), "MMM d, yyyy 'at' HH:mm:ss")}
           </div>
         </Section>
       )}
@@ -467,82 +467,81 @@ function EntitySection({ entity }) {
   );
 }
 
+const TRIAGE = [
+  { status: "resolved", label: "Mark reviewed", done: "Marked reviewed",
+    hint: "You have looked into this and dealt with it. For a new device: the device is now known." },
+  { status: "false_positive", label: "Mark benign", done: "Marked benign",
+    hint: "This was not a real threat." },
+];
+
 function TriageButton({ detection, sourceEngine, onTriaged }) {
-  const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState(detection.status === "false_positive");
+  const [saving, setSaving] = useState(null);
+  const [status, setStatus] = useState(detection.status);
   const [error, setError] = useState(null);
 
-  async function markBenign() {
+  async function triage(next) {
     const client = ENGINE_CLIENTS[sourceEngine];
     if (!client?.updateDetection) {
       setError("This engine does not support triage.");
       return;
     }
 
-    setSaving(true);
+    setSaving(next);
     setError(null);
 
     try {
-      await client.updateDetection(detection.detection_id, "false_positive");
-      setDone(true);
+      await client.updateDetection(detection.detection_id, next);
+      setStatus(next);
       onTriaged?.(detection.detection_id);
     } catch (e) {
       setError(e.message || "Could not update this detection.");
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   }
 
+  const box = {
+    flex: 1,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    padding: "11px",
+    borderRadius: "10px",
+    border: `1px solid ${alpha(colors.success, 27)}`,
+    color: colors.success,
+    fontSize: "13px",
+    fontWeight: 600,
+  };
+
+  const done = TRIAGE.find((t) => t.status === status);
   if (done) {
     return (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: "8px",
-          padding: "11px",
-          borderRadius: "10px",
-          background: `${alpha(colors.success, 8)}`,
-          border: `1px solid ${alpha(colors.success, 27)}`,
-          color: colors.success,
-          fontSize: "13px",
-          fontWeight: 600,
-        }}
-      >
+      <div style={{ ...box, background: `${alpha(colors.success, 8)}` }}>
         <Check size={15} />
-        Marked benign
+        {done.done}
       </div>
     );
   }
 
   return (
     <div>
-      <button
-        onClick={markBenign}
-        disabled={saving}
-        title="Mark this detection as a false positive. It stays on record but drops out of open counts, the alert badge and the risk board."
-        style={{
-          width: "100%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: "8px",
-          padding: "11px",
-          borderRadius: "10px",
-          background: colors.surfaceRaised,
-          border: `1px solid ${alpha(colors.success, 27)}`,
-          color: colors.success,
-          fontSize: "13px",
-          fontWeight: 600,
-          cursor: saving ? "default" : "pointer",
-        }}
-      >
-        <Check size={15} />
-        {saving ? "Saving..." : "Mark benign"}
-      </button>
+      <div style={{ display: "flex", gap: "8px" }}>
+        {TRIAGE.map((t) => (
+          <button
+            key={t.status}
+            onClick={() => triage(t.status)}
+            disabled={saving !== null}
+            title={`${t.hint} It stays on record but drops out of the open counts.`}
+            style={{ ...box, background: colors.surfaceRaised, cursor: saving ? "default" : "pointer" }}
+          >
+            <Check size={15} />
+            {saving === t.status ? "Saving..." : t.label}
+          </button>
+        ))}
+      </div>
       {error && (
-        <div style={{ fontSize: "12px", color: colors.critical, marginTop: "6px" }}>{error}</div>
+        <div role="alert" style={{ fontSize: "12px", color: colors.critical, marginTop: "6px" }}>{error}</div>
       )}
     </div>
   );

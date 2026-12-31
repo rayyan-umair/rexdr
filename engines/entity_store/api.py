@@ -27,10 +27,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 # -- Third Party -------------------------------------------------------------
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 # -- Internal ----------------------------------------------------------------
+from rexdr_core.engine_api import MAX_ROWS
 from rexdr_core.entity_store import EntityStore
 from rexdr_core.identity import EngineID, VERSION
 from rexdr_core.schemas import EngineObservation, EntityType
@@ -175,7 +176,7 @@ def create_app(store: EntityStore) -> FastAPI:
 
     @app.get("/entities", tags=["Entities"])
     async def list_entities(
-        limit: int = 100,
+        limit: int = Query(100, ge=1, le=MAX_ROWS),
         min_score: float = 0.0,
         entity_type: EntityType | None = None,
     ) -> dict:
@@ -188,7 +189,7 @@ def create_app(store: EntityStore) -> FastAPI:
         return {"count": len(entities), "entities": [e.model_dump(mode="json") for e in entities]}
 
     @app.get("/entities/{entity_id}/timeline", tags=["Entities"])
-    async def get_timeline(entity_id: str, limit: int = 200) -> dict:
+    async def get_timeline(entity_id: str, limit: int = Query(200, ge=1, le=MAX_ROWS)) -> dict:
         timeline = store.get_timeline(entity_id, limit=limit)
         return {"count": len(timeline), "timeline": timeline}
 

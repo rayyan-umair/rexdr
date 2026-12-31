@@ -77,16 +77,23 @@ func newWinRMClient(target Target, cfg CollectorConfig) (*WinRMClient, error) {
 	return &WinRMClient{client: client, target: target}, nil
 }
 
-func collectAdEvents(client *WinRMClient, eventIDs []int, maxEvents int) ([]map[string]interface{}, error) {
+// collectAdEvents returns the newest events, or, when since is set, those from
+// that moment on. The caller keeps since between polls.
+func collectAdEvents(client *WinRMClient, eventIDs []int, maxEvents int, since string) ([]map[string]interface{}, error) {
 	idFilter := make([]string, len(eventIDs))
 	for i, id := range eventIDs {
 		idFilter[i] = strconv.Itoa(id)
 	}
 	idFilterStr := strings.Join(idFilter, ",")
 
+	startTime := ""
+	if since != "" {
+		startTime = fmt.Sprintf("; StartTime=[datetime]'%s'", since)
+	}
+
 	psCommand := fmt.Sprintf(`
 $ids = @(%s)
-$events = Get-WinEvent -FilterHashtable @{LogName='Security'; Id=$ids} -MaxEvents %d -ErrorAction SilentlyContinue |
+$events = Get-WinEvent -FilterHashtable @{LogName='Security'; Id=$ids%s} -MaxEvents %d -ErrorAction SilentlyContinue |
 ForEach-Object {
     $xml = [xml]$_.ToXml()
     $eventData = @{}
@@ -95,10 +102,11 @@ ForEach-Object {
             if ($_.Name) { $eventData[$_.Name] = $_.'#text' }
         }
     }
+    $utc = $_.TimeCreated.ToUniversalTime()   # see collectLog in the Windows harvester
     @{
-        id              = $_.Id.ToString() + '_' + $_.TimeCreated.ToString('yyyyMMddHHmmssfff')
+        id              = $_.MachineName + '_' + $_.LogName + '_' + $_.RecordId + '_' + $utc.ToString('yyyyMMddHHmmssfff')
         event_id        = $_.Id
-        time_created    = $_.TimeCreated.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+        time_created    = $utc.ToString('yyyy-MM-ddTHH:mm:ss.fff') + 'Z'
         computer        = $_.MachineName
         username        = $eventData['TargetUserName']
         target_username = $eventData['TargetUserName']
@@ -109,7 +117,7 @@ ForEach-Object {
     }
 }
 $events | ConvertTo-Json -Depth 5 -Compress
-`, idFilterStr, maxEvents)
+`, idFilterStr, startTime, maxEvents)
 
 	stdout, stderr, _, err := client.client.RunWithString(winrm.Powershell(psCommand), "")
 	if err != nil {

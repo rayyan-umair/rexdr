@@ -18,7 +18,8 @@
  */
 
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { PageBoundary } from "./v2/PageBoundary";
 import { SessionProvider, useSession } from "./v2/session";
 import { Sidebar, TopBar } from "./v2/Shell";
 import { Watermark } from "./v2/Seal";
@@ -67,6 +68,7 @@ function Frame() {
   const { user, checking } = useSession();
   useLampReflection();
   const [navOpen, setNavOpen] = useState(false);
+  const { pathname } = useLocation();
   const closeNav = useCallback(() => setNavOpen(false), []);
   if (checking) return <div style={{ display: "grid", placeItems: "center", height: "100vh" }} className="faint">Opening REXDR…</div>;
   if (!user) return <Login />;
@@ -78,6 +80,7 @@ function Frame() {
       <div className="main">
         <TopBar onMenu={() => setNavOpen(true)} menuOpen={navOpen} />
         <main className="page" id="content" tabIndex={-1}>
+          <PageBoundary path={pathname}>
           <Suspense fallback={<div className="page-inner" style={{ paddingTop: 40 }}><Loading rows={6} /></div>}>
             <Routes>
               <Route path="/" element={<Overview />} />
@@ -98,6 +101,7 @@ function Frame() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
+          </PageBoundary>
         </main>
       </div>
     </div>
