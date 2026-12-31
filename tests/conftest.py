@@ -6,6 +6,7 @@ Author  : Rayyan Umair
 Date    : 2026-12-08
 Updated : 2026-12-14 - DATA_DIR points at a temporary folder before any engine
           is imported (GitHub's runners cannot create /data).
+Updated : 2026-12-31 - CASES_DIR too, which the response engine creates on import.
 Purpose : Puts every engine package on the import path the same way the
           containers do (/app/<engine>), forces the testing environment so
           security secrets fall back to clearly-insecure test values, and
@@ -37,6 +38,7 @@ os.environ.setdefault("INTERNAL_TOKEN", "test-internal-token-not-for-production"
 # before any import, so a test never touches a real /data (and works where
 # /data cannot be created, such as GitHub's runners).
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="rexdr-tests-")
+os.environ["CASES_DIR"] = tempfile.mkdtemp(prefix="rexdr-cases-")
 
 # The DNS image installs engines/dns/brain as the package "dns"
 packages = Path(tempfile.mkdtemp(prefix="rexdr-packages-"))
