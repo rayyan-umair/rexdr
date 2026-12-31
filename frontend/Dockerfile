@@ -14,7 +14,7 @@
 # Stage 2 : Serve the static build with a minimal Node static server
 # =============================================================================
 
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM node:24-alpine
+FROM node:26-alpine
 
 LABEL maintainer="Rayyan Umair <rayyanxumair@gmail.com>"
 LABEL description="REXDR Frontend"
