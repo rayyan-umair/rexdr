@@ -25,6 +25,7 @@ test("the sample organisation tells its story", async ({ page }) => {
   await signIn(page, creds);
 
   await expect(page.getByRole("heading", { level: 1, name: /readiness is/i })).toBeVisible();
+  await expect(page.locator("header.topbar").getByText("Northwind Credit Union")).toBeVisible();
   await page.goto("/risk");
   await expect(page.getByText(/Critical vulnerabilities are fixed within the patch SLA/).first()).toBeVisible();
   await page.goto("/attestations");

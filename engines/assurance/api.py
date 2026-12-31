@@ -189,6 +189,10 @@ def create_app(db: AssuranceDatabase, catalog: Catalog, runner: AssuranceRunner,
     # Frameworks and controls
     # -------------------------------------------------------------------------
 
+    @app.get("/organisation", tags=["Posture"])
+    async def organisation(principal: Principal = reader) -> dict:
+        return {"tenant_id": principal.tenant_id, "name": runner.organisation_name(principal.tenant_id)}
+
     @app.get("/frameworks", tags=["Controls"])
     async def frameworks(principal: Principal = reader) -> dict:
         visible = set(visible_frameworks(principal))
@@ -609,11 +613,11 @@ def create_app(db: AssuranceDatabase, catalog: Catalog, runner: AssuranceRunner,
     async def oscal_ar(framework: str = "ISO27001", principal: Principal = reader) -> dict:
         check_framework(framework, principal)
         fp = posture.framework_posture(framework, catalog, runner.current_inputs(principal.tenant_id))
-        return oscal.assessment_results(framework, fp, catalog, settings.organisation_name, settings.rexdr_version)
+        return oscal.assessment_results(framework, fp, catalog, runner.organisation_name(principal.tenant_id), settings.rexdr_version)
 
     @app.get("/oscal/poam", tags=["OSCAL"])
     async def oscal_poam(principal: Principal = reader) -> dict:
-        return oscal.poam(db.risks(principal.tenant_id), settings.organisation_name, settings.rexdr_version)
+        return oscal.poam(db.risks(principal.tenant_id), runner.organisation_name(principal.tenant_id), settings.rexdr_version)
 
     @app.get("/oscal/catalog/{framework}", tags=["OSCAL"])
     async def oscal_catalog(framework: str, principal: Principal = reader) -> dict:
@@ -643,16 +647,16 @@ def create_app(db: AssuranceDatabase, catalog: Catalog, runner: AssuranceRunner,
             raise HTTPException(status_code=503, detail="The evidence vault is unreachable; packs need it.")
         period = f"{audit['period_start']} to {audit['period_end']}" if audit else f"As of {fp['as_of'][:10]}"
         files = {
-            "evidence-pack.pdf": reports.evidence_pack_pdf(fp, catalog, settings.organisation_name, verification,
+            "evidence-pack.pdf": reports.evidence_pack_pdf(fp, catalog, runner.organisation_name(principal.tenant_id), verification,
                                                            period, principal.username),
             "oscal-assessment-results.json": reports.as_json_bytes(oscal.assessment_results(
-                body.framework_id, fp, catalog, settings.organisation_name, settings.rexdr_version)),
+                body.framework_id, fp, catalog, runner.organisation_name(principal.tenant_id), settings.rexdr_version)),
             "evidence-bundle.json": reports.as_json_bytes(bundle),
         }
         if catalog.frameworks[body.framework_id].soa:
             rows = reports.soa_rows(catalog, fp, db.applicability(principal.tenant_id))
             files["statement-of-applicability.csv"] = reports.soa_csv(rows)
-            files["statement-of-applicability.pdf"] = reports.soa_pdf(rows, settings.organisation_name)
+            files["statement-of-applicability.pdf"] = reports.soa_pdf(rows, runner.organisation_name(principal.tenant_id))
         archive = reports.evidence_zip(files, reports.VERIFY_NOTE)
         await vault.record(EvidenceKind.REPORT, subject=f"evidence-pack:{body.framework_id}",
                            tenant_id=principal.tenant_id, actor=principal.username,
@@ -669,7 +673,7 @@ def create_app(db: AssuranceDatabase, catalog: Catalog, runner: AssuranceRunner,
         open_risks = [r for r in db.risks(principal.tenant_id) if r["status"] != "closed"]
         open_risks.sort(key=lambda r: -((r.get("fair_results") or {}).get("p50") or 0))
         trend_points = db.snapshots(principal.tenant_id, fws[0]["framework"], 90) if fws else []
-        pdf = reports.executive_pdf(settings.organisation_name, posture.readiness(fws), fws, open_risks,
+        pdf = reports.executive_pdf(runner.organisation_name(principal.tenant_id), posture.readiness(fws), fws, open_risks,
                                     [{"snapshot_date": str(p["snapshot_date"]), "score": p["score"]} for p in trend_points],
                                     settings.currency)
         return Response(pdf, media_type="application/pdf",
@@ -684,7 +688,7 @@ def create_app(db: AssuranceDatabase, catalog: Catalog, runner: AssuranceRunner,
             return Response(reports.soa_csv(rows), media_type="text/csv",
                             headers={"Content-Disposition": 'attachment; filename="statement-of-applicability.csv"'})
         if fmt == "pdf":
-            return Response(reports.soa_pdf(rows, settings.organisation_name), media_type="application/pdf",
+            return Response(reports.soa_pdf(rows, runner.organisation_name(principal.tenant_id)), media_type="application/pdf",
                             headers={"Content-Disposition": 'attachment; filename="statement-of-applicability.pdf"'})
         raise HTTPException(status_code=404, detail="Use soa.csv or soa.pdf.")
 

@@ -44,6 +44,11 @@ class DnsSettings(BaseEngineSettings):
     # Threat intelligence
     # -------------------------------------------------------------------------
 
+    trusted_domains_path: Path = Field(
+        default=Path("/app/intel/trusted_domains.txt"),
+        description="Names DNS-001 and DNS-003 skip: connectivity checks and key-named services.",
+    )
+
     rare_tlds_path: Path = Field(
         default=Path("/app/intel/rare_tlds.txt"),
         description="Path to the list of rare or commonly abused TLDs.",
@@ -60,7 +65,7 @@ class DnsSettings(BaseEngineSettings):
 
     record_type_spike_threshold: int = Field(
         default=20,
-        description="Number of TXT/NULL/AAAA records in the window to trigger DNS-002.",
+        description="Number of TXT/NULL records in the window to trigger DNS-002.",
     )
 
     record_type_spike_window_seconds: int = Field(
@@ -85,7 +90,7 @@ class DnsSettings(BaseEngineSettings):
 
     nxdomain_storm_threshold: int = Field(
         default=10,
-        description="Number of NXDOMAIN responses in the window to trigger DNS-004.",
+        description="Number of different names that do not exist, in the window, to trigger DNS-004.",
     )
 
     nxdomain_storm_window_seconds: int = Field(

@@ -92,7 +92,6 @@ async def init_zmq() -> None:
 
     publisher_hosts = {
         5555: "windows-event",
-        5557: "dns",
         5558: "identity",
     }
 

@@ -66,6 +66,7 @@ class DnsInspector:
 
     def __init__(self) -> None:
         self.rare_tlds: set[str] = self._load_rare_tlds()
+        self.trusted: set[str] = self._load_trusted_domains()
 
     # -------------------------------------------------------------------------
     # Loading
@@ -87,6 +88,20 @@ class DnsInspector:
 
         logger.info("Rare TLDs loaded - count=%d", len(tlds))
         return tlds
+
+    def _load_trusted_domains(self) -> set[str]:
+        """Load the names whose normal traffic looks like an attack."""
+        path = settings.trusted_domains_path
+        if not path.exists():
+            logger.warning("Trusted domains file not found - path=%s", path)
+            return set()
+        lines = (line.strip().lower() for line in path.read_text(encoding="utf-8").splitlines())
+        return {line for line in lines if line and not line.startswith("#")}
+
+    def is_trusted(self, query_name: str) -> bool:
+        """True for a listed name and anything under it."""
+        labels = query_name.rstrip(".").lower().split(".")
+        return any(".".join(labels[i:]) in self.trusted for i in range(len(labels)))
 
     # -------------------------------------------------------------------------
     # Inspection
@@ -112,6 +127,7 @@ class DnsInspector:
         query["subdomain_depth"] = subdomain_depth
         query["entropy_score"]   = entropy_score
         query["is_rare_tld"]     = tld in self.rare_tlds
+        query["is_trusted"]      = self.is_trusted(query_name)
 
         return query
 

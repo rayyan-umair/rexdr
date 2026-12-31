@@ -331,7 +331,7 @@ services:
       AI_BASE_URL: "${AI_BASE_URL:-}"
       ENGINE_ID: "siem"
       API_PORT: "8002"
-      ZMQ_SUBSCRIBER_PORTS: "[5555,5557,5558]"
+      ZMQ_SUBSCRIBER_PORTS: "[5555,5558]"
       SIGMA_RULES_PATH: "/config/sigma_rules"
       DB_RETENTION_DAYS: "${DB_RETENTION_DAYS:-30}"
     ports:
@@ -387,15 +387,12 @@ services:
       AI_BASE_URL: "${AI_BASE_URL:-}"
       ENGINE_ID: "dns"
       API_PORT: "8003"
-      ZMQ_PUBLISHER_PORT: "5557"
       CAPTURE_INTERFACE: "${CAPTURE_INTERFACE:-eth0}"
       DB_RETENTION_DAYS: "${DB_RETENTION_DAYS:-30}"
     container_name: rexdr-dns
     build:
       context: ./engines/dns
       dockerfile: Dockerfile
-    expose:
-      - "5557"
     cap_add:
       - NET_ADMIN
       - NET_RAW
@@ -480,7 +477,6 @@ services:
       VAULT_URL: "http://vault:8011"
       INTEGRATIONS_URL: "http://integrations:8017"
       API_PORT: "8005"
-      ZMQ_SUBSCRIBER_PORTS: '[5555,5557,5558]'
       PLAYBOOKS_PATH: "/config/playbooks"
       CASES_DIR: "/cases"
       DB_RETENTION_DAYS: "${DB_RETENTION_DAYS:-30}"

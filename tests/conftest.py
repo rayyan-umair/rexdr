@@ -38,6 +38,7 @@ os.environ.setdefault("INTERNAL_TOKEN", "test-internal-token-not-for-production"
 # before any import, so a test never touches a real /data (and works where
 # /data cannot be created, such as GitHub's runners).
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="rexdr-tests-")
+os.environ["TRUSTED_DOMAINS_PATH"] = str(ROOT / "engines" / "dns" / "intel" / "trusted_domains.txt")
 os.environ["CASES_DIR"] = tempfile.mkdtemp(prefix="rexdr-cases-")
 
 # The DNS image installs engines/dns/brain as the package "dns"

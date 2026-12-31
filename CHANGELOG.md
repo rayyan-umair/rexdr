@@ -87,6 +87,14 @@ REXDR becomes a continuous control assurance platform: detections, response and 
 - React Router 7.18.7, for advisories published against React Router 6 (open redirect, ReDoS).
 - CI scans for secrets with the gitleaks CLI and `.gitleaks.toml`, since the gitleaks action needs a paid licence for organisation repositories; the Python job installs `uvicorn`, which the setup and sample-world tests need.
 
+### Fixed (first installation on a real network, 2026-12-31)
+- SIEM looked up a name Docker cannot resolve about five times a second, for ever, and REXDR raised an alert about it. It no longer subscribes to the DNS engine, whose detections it reads over HTTP.
+- The DNS engine no longer publishes on port 5557. Nothing read it, and it was open to the whole network without a sign-in.
+- The scan speed chosen in the setup wizard was ignored: nmap received `T3` as a host name instead of `-T3` as an option.
+- DNS-004 counts different missing names, not one name asked for repeatedly. DNS-002 no longer counts AAAA (IPv6) lookups. DNS-001 and DNS-003 skip the connectivity checks and key-named hosts in `engines/dns/intel/trusted_domains.txt`.
+- The header shows the organisation's name from the setup wizard, and a hosted organisation's reports carry its own name instead of the provider's.
+- The DNS-003 validation test used a rhythm the detection ignores, so it could never pass.
+
 ### Fixed (code review, 2026-12-14)
 - Windows collectors sign in with NTLM (encrypted over HTTP) instead of Basic authentication, which Windows refuses for domain accounts.
 - A domain account typed as `DOMAIN\name` now works for directory reads, the "disable account" response action and the setup wizard's test.

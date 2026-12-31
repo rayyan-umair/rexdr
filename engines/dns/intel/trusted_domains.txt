@@ -1,0 +1,21 @@
+# =============================================================================
+# REXDR - Trusted lookup domains
+# trusted_domains.txt
+#
+# Author  : Rayyan Umair
+# Date    : 2026-12-31
+# Purpose : Names whose normal traffic looks like an attack: operating systems
+#           checking on a timer that the internet is reachable, and services
+#           whose host names are long keys. They, and names under them, are
+#           skipped by DNS-001 (random-looking names) and DNS-003 (beaconing)
+#           only. List only names an attacker cannot register under.
+# =============================================================================
+connectivity-check.ubuntu.com
+connectivitycheck.gstatic.com
+nmcheck.gnome.org
+detectportal.firefox.com
+captive.apple.com
+msftconnecttest.com
+msftncsi.com
+# Windows key attestation: vmw-keyid-<40 hex characters>
+microsoftaik.azure.net

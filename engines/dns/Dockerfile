@@ -54,6 +54,6 @@ RUN mkdir -p /data /data/archive /config
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
     CMD curl -f http://localhost:8003/health || exit 1
 
-EXPOSE 8003 5557
+EXPOSE 8003
 
 CMD ["python", "-m", "dns.main"]

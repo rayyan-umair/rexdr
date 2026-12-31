@@ -18,10 +18,12 @@ GitHub  : github.com/rayyan-umair/rexdr
 # -- Standard Library --------------------------------------------------------
 import ast
 import importlib
+import re
 from pathlib import Path
 
 # -- Third Party -------------------------------------------------------------
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 # -- Internal ----------------------------------------------------------------
@@ -97,3 +99,33 @@ def test_silly_limits_are_refused_not_crashed_on(clients, engine):
     path = "/cases" if engine == "response" else "/detections"
     for limit in (-1, 0, 10 ** 9, "x"):
         assert clients(engine).get(path, params={"limit": limit}).status_code == 422
+
+
+# ============================================================================
+# Names and settings that only meet on a real installation
+# ============================================================================
+
+def test_siem_asks_for_no_name_docker_cannot_resolve():
+    """A service on the host's network has no name on Docker's: SIEM looked up "dns" five times a second, for ever."""
+    services = yaml.safe_load((ENGINES.parent / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    on_host = {name for name, s in services.items() if s.get("network_mode") == "host"}
+    assert {"dns", "network-flow", "asset-discovery"} <= on_host
+    source = (ENGINES / "siem" / "main.py").read_text(encoding="utf-8")
+    hosts = set(re.findall(r'^\s+\d{4}: "([a-z-]+)",$', source, re.M))
+    assert hosts and not hosts & on_host
+
+
+@pytest.mark.parametrize("saved", ["T2", "T3", "T4", "-T4"])
+def test_scan_speed_from_the_wizard_reaches_nmap_as_an_option(saved):
+    from asset_discovery.config import AssetDiscoverySettings
+    assert AssetDiscoverySettings(scan_timing_template=saved).scan_timing_template == f"-{saved.lstrip('-')}"
+
+
+def test_reports_carry_each_organisations_own_name(tmp_path, monkeypatch):
+    from assurance.config import settings
+    from assurance.runner import AssuranceRunner
+    (tmp_path / "tenants.yaml").write_text("tenants: {sample: {name: Northwind}}", encoding="utf-8")
+    monkeypatch.setattr(settings, "tenants_config_path", tmp_path / "tenants.yaml")
+    monkeypatch.setattr(settings, "organisation_name", "Provider Ltd")
+    name = AssuranceRunner.organisation_name
+    assert [name(None, t) for t in ("default", "sample", "unknown")] == ["Provider Ltd", "Northwind", "unknown"]

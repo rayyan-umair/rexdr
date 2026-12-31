@@ -363,9 +363,9 @@ class DnsDatabase(BaseDatabase):
     # -------------------------------------------------------------------------
 
     def get_recent_nxdomain_count(self, source_ip: str, window_seconds: int) -> int:
-        """Count NXDOMAIN responses from a source IP in the window."""
+        """Count the different names a source IP asked for in the window that do not exist."""
         result = self.conn.execute("""
-            SELECT COUNT(*) FROM dns_queries
+            SELECT COUNT(DISTINCT lower(query_name)) FROM dns_queries
             WHERE source_ip = ?
             AND response_code = 'NXDOMAIN'
             AND timestamp >= NOW() - INTERVAL '1 second' * ?

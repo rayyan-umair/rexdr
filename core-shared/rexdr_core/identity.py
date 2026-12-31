@@ -160,6 +160,5 @@ DETECTION_ENGINES = (
 # ZeroMQ ports - capture to intelligence layer
 ENGINE_ZMQ_PORTS = {
     EngineID.WINDOWS_EVENT: 5555,
-    EngineID.DNS:           5557,
     EngineID.IDENTITY:      5558,
 }

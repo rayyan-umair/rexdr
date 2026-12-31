@@ -53,8 +53,6 @@ def test_event_4648_normalises_to_explicit_credential_logon():
     assert '4648: ("explicit_credential_logon"' in source
 
 
-def test_dns_engine_imports_the_zmq_topic_map():
-    tree = ast.parse((ENGINES / "dns" / "brain" / "main.py").read_text())
-    imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
-                for alias in node.names}
-    assert "ENGINE_ZMQ_TOPICS" in imported
+def test_dns_engine_opens_no_socket_of_its_own():
+    """It crashed publishing its first detection; nothing read what it published, so it no longer does."""
+    assert "zmq" not in (ENGINES / "dns" / "brain" / "main.py").read_text().lower().split('"""', 2)[2]

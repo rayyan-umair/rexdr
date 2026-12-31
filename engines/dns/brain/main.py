@@ -7,10 +7,12 @@ Date    : 2026-06-16
 Updated : 2026-12-08 - REXDR v2: starts the shared hot/cold retention job,
           and imports ENGINE_ZMQ_TOPICS, whose absence made publishing the
           first DNS detection raise NameError.
+Updated : 2026-12-31 - No longer publishes over ZeroMQ. Nothing read it (SIEM
+          reads detections over HTTP), and with host networking the port was
+          open to the whole network without a sign-in.
 Purpose : Entry point for the DNS Behavioral Intelligence engine.
           Reads raw queries written by the Go sniffer subprocess,
-          normalizes, runs detections, updates entity observations,
-          and publishes detections via ZeroMQ to SIEM.
+          normalizes, runs detections and updates entity observations.
 Contact : rayyanxumair@gmail.com
 GitHub  : github.com/rayyan-umair/rexdr
 
@@ -22,18 +24,15 @@ GitHub  : github.com/rayyan-umair/rexdr
 # -- Standard Library --------------------------------------------------------
 import asyncio
 import threading
-import json
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 # -- Third Party -------------------------------------------------------------
 import uvicorn
-import zmq
-import zmq.asyncio
 
 # -- Internal ----------------------------------------------------------------
-from rexdr_core.identity import ENGINE_ZMQ_TOPICS, EngineID
+from rexdr_core.identity import EngineID
 from rexdr_core.collector import CollectorState, read_json_lines, supervise
 from rexdr_core.retention import retention_loop
 from rexdr_core.entity_store_client import EntityStoreClient
@@ -56,29 +55,10 @@ detector     = DnsDetections(db=db)
 collector    = CollectorState("sniffer")
 entity_mgr   = DnsEntityManager(db=db, entity_store=entity_store)
 
-zmq_context:   zmq.asyncio.Context | None = None
-zmq_publisher: zmq.asyncio.Socket | None  = None
-
 _app_instance = None
 
 def _get_app():
     return _app_instance
-
-
-async def init_zmq() -> None:
-    global zmq_context, zmq_publisher
-    zmq_context   = zmq.asyncio.Context()
-    zmq_publisher = zmq_context.socket(zmq.PUB)
-    zmq_publisher.bind(f"tcp://{settings.zmq_host}:{settings.zmq_publisher_port}")
-    logger.info("ZeroMQ publisher bound - port=%d", settings.zmq_publisher_port)
-
-
-async def publish_detection(detection_data: dict) -> None:
-    if not zmq_publisher:
-        return
-    topic = ENGINE_ZMQ_TOPICS[EngineID.DNS]
-    payload = json.dumps(detection_data, default=str).encode("utf-8")
-    await zmq_publisher.send_multipart([topic, payload])
 
 
 async def run_pipeline() -> None:
@@ -112,7 +92,6 @@ async def _pipeline_cycle() -> None:
             for detection in detections:
                 db.insert_detection(detection)
                 detection_count += 1
-                await publish_detection(detection.model_dump(mode="json"))
                 await _broadcast_detection(detection.model_dump(mode="json"))
 
             await entity_mgr.process(enriched, detections)
@@ -170,7 +149,6 @@ async def lifespan(app):
     # v2: hot DuckDB / cold Parquet retention tier (rexdr_core.retention)
     asyncio.create_task(retention_loop(db, EngineID.DNS, settings.db_retention_days, settings.archive_dir))
     await entity_store.connect()
-    await init_zmq()
 
     sniffer_thread = threading.Thread(target=sniffer_worker, daemon=True)
     sniffer_thread.start()
@@ -189,10 +167,6 @@ async def lifespan(app):
     except asyncio.CancelledError:
         pass
 
-    if zmq_publisher:
-        zmq_publisher.close()
-    if zmq_context:
-        zmq_context.term()
 
     await entity_store.close()
     db.close()

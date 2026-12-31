@@ -76,6 +76,14 @@ class AssuranceRunner:
                 tenants[str(tenant_id)] = (cfg or {}).get("engines") or {}
         return tenants
 
+    def organisation_name(self, tenant_id: str) -> str:
+        """The name on this organisation's screens and reports: the wizard's, or a hosted one's from tenants.yaml."""
+        if tenant_id == DEFAULT_TENANT:
+            return settings.organisation_name
+        path = settings.tenants_config_path
+        tenants = ((yaml.safe_load(path.read_text()) or {}).get("tenants") or {}) if path.exists() else {}
+        return (tenants.get(tenant_id) or {}).get("name") or tenant_id
+
     def context(self, tenant_id: str, engine_urls: dict[str, str]) -> checks.CheckContext:
         excepted = {ex["scope_id"] for ex in self.db.exceptions(tenant_id, active_only=True)
                     if ex["scope_type"] in ("asset", "finding", "detection", "zone")}

@@ -251,6 +251,7 @@ export const gateway = {
 };
 
 export const assurance = {
+  organisation: () => request("/assurance/organisation"),
   frameworks:   () => request("/assurance/frameworks"),
   controls:     (framework, state, q) => request(`/assurance/controls${qs({ framework, state, q })}`),
   control:      (uid) => request(`/assurance/controls/${encodeURIComponent(uid)}`),

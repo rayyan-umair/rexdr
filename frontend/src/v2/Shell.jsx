@@ -20,13 +20,14 @@
  * --- Part of the REXDR platform. ---
  */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
   LayoutGrid, ShieldCheck, Crosshair, Link2, Scale, History, ClipboardCheck, FileBadge, ScrollText,
   Siren, Radar, Satellite, Sparkles, Settings2, Moon, Sun, LogOut, Menu, X, Layers, Square, Cable,
 } from "lucide-react";
 import { useSession } from "./session";
+import { assurance } from "../lib/api";
 import { DEMO_ORG } from "../lib/demo";
 import { Monogram } from "./Seal";
 
@@ -103,12 +104,21 @@ export function Sidebar({ open = false, onClose = () => {} }) {
 export function TopBar({ onMenu = () => {}, menuOpen = false }) {
   const { user, theme, setTheme, reduced, setEffects, signOut, demo } = useSession();
   const initials = (user?.display_name || user?.username || "?").split(/[\s.]+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+  const [organisation, setOrganisation] = useState("");
+  const { pathname } = useLocation();
+  const inSetup = pathname.startsWith("/setup");   // read again on leaving the wizard, which can change it
+  useEffect(() => {
+    if (demo || inSetup) return undefined;
+    let alive = true;
+    assurance.organisation().then((o) => alive && setOrganisation(o.name)).catch(() => {});
+    return () => { alive = false; };
+  }, [demo, inSetup, user?.tenant_id]);
   return (
     <header className="row topbar">
       <button className="btn icon ghost only-mobile" onClick={onMenu} aria-label="Open navigation"
               aria-expanded={menuOpen} aria-controls="main-nav"><Menu size={19} /></button>
       <div style={{ minWidth: 0 }}>
-        <div className="truncate" style={{ fontWeight: 600 }}>{demo ? DEMO_ORG : "Your organisation"}</div>
+        <div className="truncate" style={{ fontWeight: 600 }}>{demo ? DEMO_ORG : organisation || "Your organisation"}</div>
         <div className="faint hide-mobile" style={{ fontSize: 12.5 }}>
           {demo ? "Demo workspace with sample data. Nothing here is a real record." : "Production workspace"}
         </div>

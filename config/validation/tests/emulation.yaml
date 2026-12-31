@@ -143,9 +143,9 @@ tests:
     detection_code: DNS-003
     technique: T1071.004
     method: emulation
-    description: The same name queried on a strict 15-second cadence.
+    description: The same name queried on a strict 30-second cadence.
     steps:
-      - {type: dns_queries, target: resolver, pattern: beacon, count: 40, interval_s: 15}
+      - {type: dns_queries, target: resolver, pattern: beacon, count: 12, interval_s: 30}
     expect: {engine: dns, timeout_s: 1200}
 
   - id: VT-DNS-004

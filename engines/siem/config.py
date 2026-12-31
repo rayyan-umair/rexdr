@@ -46,7 +46,7 @@ class SiemSettings(BaseEngineSettings):
     # -------------------------------------------------------------------------
 
     zmq_subscriber_ports: list[int] = Field(
-        default=[5555, 5557, 5558],
+        default=[5555, 5558],
         description="ZeroMQ ports SIEM subscribes to - windows_event, dns, identity.",
     )
 

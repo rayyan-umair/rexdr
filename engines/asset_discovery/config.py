@@ -19,7 +19,7 @@ GitHub  : github.com/rayyan-umair/rexdr
 from pathlib import Path
 
 # -- Third Party -------------------------------------------------------------
-from pydantic import Field
+from pydantic import Field, field_validator
 
 # -- Internal ----------------------------------------------------------------
 from rexdr_core.identity import EngineID
@@ -84,6 +84,16 @@ class AssetDiscoverySettings(BaseEngineSettings):
         default=True,
         description="Elevate severity for new devices appearing specifically on staff or server zones.",
     )
+
+
+    @field_validator("scan_timing_template")
+    @classmethod
+    def _timing(cls, value: str) -> str:
+        """The setup wizard saves "T3"; without its dash nmap takes that for the name of a host to scan."""
+        value = "-" + value.strip().lstrip("-").upper()
+        if value not in ("-T1", "-T2", "-T3", "-T4"):
+            raise ValueError("Scan speed must be T1, T2, T3 or T4.")
+        return value
 
 
 # Singleton settings instance

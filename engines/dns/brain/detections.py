@@ -98,7 +98,7 @@ class DnsDetections:
         """
         entropy = query.get("entropy_score", 0.0)
 
-        if entropy < settings.entropy_threshold:
+        if query.get("is_trusted") or entropy < settings.entropy_threshold:
             return None
 
         src_ip = query.get("source_ip")
@@ -137,15 +137,17 @@ class DnsDetections:
     def _dns002_record_type_spike(self, query: dict) -> Detection | None:
         """
         DNS-002 - Record Type Frequency Spike Detection
-        Fires when a source IP generates an abnormal volume of TXT,
-        NULL, or AAAA record queries - record types commonly abused
-        for DNS-based data encoding and exfiltration channels.
+        Fires when a source IP generates an abnormal volume of TXT or
+        NULL record queries - record types commonly abused for DNS-based
+        data encoding and exfiltration channels. AAAA is not one of them:
+        every modern system asks for it alongside A, so an ordinary web
+        page was enough to raise this.
 
         MITRE: T1071.004 - Application Layer Protocol - DNS
         """
         query_type = query.get("query_type", "").upper()
 
-        if query_type not in ("TXT", "NULL", "AAAA"):
+        if query_type not in ("TXT", "NULL"):
             return None
 
         src_ip = query.get("source_ip")
@@ -202,7 +204,7 @@ class DnsDetections:
         src_ip     = query.get("source_ip")
         query_name = query.get("query_name")
 
-        if not src_ip or not query_name:
+        if not src_ip or not query_name or query.get("is_trusted"):
             return None
 
         intervals = self.db.get_query_intervals(
@@ -261,9 +263,10 @@ class DnsDetections:
     def _dns004_nxdomain_storm(self, query: dict) -> Detection | None:
         """
         DNS-004 - NXDOMAIN Storm Detection
-        Fires when a source IP generates an abnormal volume of failed
-        (NXDOMAIN) lookups within a short window - a strong indicator
-        of DGA malware cycling through generated domain candidates.
+        Fires when a source IP looks up many different names that do not
+        exist within a short window - a strong indicator of DGA malware
+        cycling through generated domain candidates. One missing name asked
+        for again and again is a misconfiguration, and counts once.
 
         MITRE: T1568.002 - Dynamic Resolution - Domain Generation Algorithms
         """
@@ -294,7 +297,7 @@ class DnsDetections:
             severity         = severity,
             title            = "NXDOMAIN Storm Detected",
             description      = (
-                f"Source {src_ip} generated {count} NXDOMAIN responses "
+                f"Source {src_ip} looked up {count} different names that do not exist "
                 f"within {settings.nxdomain_storm_window_seconds} seconds. "
                 f"Threshold is {settings.nxdomain_storm_threshold}. Pattern "
                 f"is consistent with DGA malware cycling through generated "

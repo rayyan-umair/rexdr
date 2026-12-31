@@ -278,6 +278,39 @@ def test_nxdomain_storm_is_blamed_on_the_client(engine):
     assert [d["entity_id"] for d in by_code(main)["DNS-004"]] == ["10.0.0.5"]
 
 
+def lookups(main, rows):
+    """rows: (name, type, answer, seconds ago)"""
+    now = datetime.now(timezone.utc)
+    for i, (name, kind, answer, ago) in enumerate(rows):
+        main.db.insert_raw_query({"id": f"q{i}", "source_ip": "10.0.0.5", "query_name": name, "query_type": kind,
+                                  "response_code": answer, "resolved_ips": [],
+                                  "timestamp": (now - timedelta(seconds=ago)).strftime("%Y-%m-%dT%H:%M:%S.000Z")})
+    asyncio.run(main._pipeline_cycle())
+    return by_code(main)
+
+
+KEY_ID = "vmw-keyid-4761780175c13346880079196001ba449e09f6de-v2"
+
+
+def test_everyday_lookups_raise_nothing(engine):
+    """All four raised alerts on the first real installation."""
+    assert lookups(engine("dns"), [
+        *[("dns.localdomain", "A", "NXDOMAIN", i % 50) for i in range(300)],              # one missing name, repeated
+        *[(f"site{i}.example.com", "AAAA", "NOERROR", i) for i in range(60)],             # IPv6 beside every A lookup
+        *[("connectivity-check.ubuntu.com", "A", "NOERROR", i * 100) for i in range(9)],  # on a timer
+        (f"{KEY_ID}.microsoftaik.azure.net", "A", "NOERROR", 1),                          # a key as a host name
+    ]) == {}
+
+
+def test_the_same_patterns_elsewhere_still_raise_alerts(engine):
+    found = lookups(engine("dns"), [
+        *[(f"x{i}.example.com", "TXT", "NOERROR", i) for i in range(30)],
+        *[("c2.example.net", "A", "NOERROR", i * 100) for i in range(9)],
+        (f"{KEY_ID}.evil-microsoftaik.azure.net.example", "A", "NOERROR", 1),
+    ])
+    assert {"DNS-001", "DNS-002", "DNS-003"} <= set(found)
+
+
 # ============================================================================
 # Assets, vulnerabilities and correlation
 # ============================================================================
