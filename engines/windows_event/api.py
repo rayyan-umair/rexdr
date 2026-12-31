@@ -140,7 +140,7 @@ def create_app(db: WindowsEventDatabase, collector: CollectorState | None = None
         docs_url    = "/docs",
         redoc_url   = "/redoc",
     )
-    app.add_middleware(ServiceAuthMiddleware)
+    app.add_middleware(ServiceAuthMiddleware, service="windows-event")
 
     # v2: no CORS - the browser reaches engines only through the same-origin nginx gateway.
 
@@ -158,7 +158,7 @@ def create_app(db: WindowsEventDatabase, collector: CollectorState | None = None
     async def health() -> HealthResponse:
         """
         Health check endpoint. Used by Docker Compose health checks
-        and the Tkinter launcher status dashboard.
+       .
         Returns healthy only when the database is connected and responsive.
         """
         db_healthy = db.is_healthy()
@@ -266,7 +266,7 @@ def create_app(db: WindowsEventDatabase, collector: CollectorState | None = None
     async def get_stats() -> StatsResponse:
         """
         Get engine statistics.
-        Used by the Tkinter launcher and the frontend dashboard.
+        Used by the console.
         """
         return StatsResponse(
             engine    = EngineID.WINDOWS_EVENT.value,

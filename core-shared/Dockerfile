@@ -6,6 +6,7 @@
 # Date    : 2026-08-01
 # Updated : 2026-12-08 - REXDR v2 base (security, vault client, retention).
 # Updated : 2026-12-13 - Creates /settings for the setup wizard's volume.
+# Updated : 2026-12-31 - Patches the base image's system packages and pip tools.
 # Purpose : Builds rexdr_core from source and installs it, producing the base
 #           image every Python engine builds on. This replaces the previous
 #           arrangement where a pre-built wheel was committed to the repo and
@@ -16,7 +17,7 @@
 #           source here makes that failure structurally impossible.
 # =============================================================================
 
-FROM python:3.13-slim
+FROM python:3.11-slim
 
 LABEL maintainer="Rayyan Umair <rayyanxumair@gmail.com>"
 LABEL description="REXDR shared core library base image"
@@ -28,7 +29,12 @@ WORKDIR /build
 COPY constraints.txt /constraints.txt
 ENV PIP_CONSTRAINT=/constraints.txt PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_ROOT_USER_ACTION=ignore
 
-RUN pip install --no-cache-dir build
+# The base image's own packages, patched: the release scan refuses a fixable
+# HIGH or CRITICAL vulnerability, and python:3.11-slim ships old pip,
+# setuptools and wheel.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --upgrade pip==26.3.1 setuptools==84.2.1 wheel==0.48.0 \
+    && pip install --no-cache-dir build
 
 COPY pyproject.toml ./
 COPY rexdr_core ./rexdr_core

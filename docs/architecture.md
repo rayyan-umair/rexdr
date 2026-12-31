@@ -105,6 +105,6 @@ Every engine image builds `FROM rexdr-base:2.0.0`, so the core library can never
 React 18 with Vite. Routes load lazily, one bundle per page.
 
 - **Design tokens** are CSS variables (`src/design/tokens.js`, `global.css`), switched by `data-theme="obsidian" | "platinum"`.
-- **Type:** Instrument Serif for display, Instrument Sans for interface text, JetBrains Mono for hashes and identifiers.
+- **Type:** Onest for everything from headlines to tables, Geist Mono for hashes and identifiers. Both are self-hosted.
 - **Shared components** are in `src/v2/ui.jsx`. The pages are in `src/v2/pages/`.
 - **The demo workspace** (`src/lib/demo.js`) answers every API call in the browser, so the console can be explored with no backend.

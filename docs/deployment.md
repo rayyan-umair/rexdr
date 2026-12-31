@@ -90,6 +90,8 @@ Evidence, cases, risks and control results are never archived or deleted.
 
 ## Kubernetes (Helm)
 
+> **Experimental.** CI lints the chart and dry-runs an install, but it has not run a working cluster. The capture engines (network flow, DNS, device discovery) start on the sensor nodes, but the other services cannot reach them yet, and live updates in the console are not routed. Use Docker Compose for anything you depend on.
+
 ```bash
 python3 scripts/generate_secrets.py --k8s | kubectl apply -n rexdr -f -
 kubectl -n rexdr create secret tls rexdr-tls --cert=fullchain.pem --key=privkey.pem

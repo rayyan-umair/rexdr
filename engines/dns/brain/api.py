@@ -107,7 +107,7 @@ def create_app(db: DnsDatabase, collector: CollectorState | None = None) -> Fast
         docs_url    = "/docs",
         redoc_url   = "/redoc",
     )
-    app.add_middleware(ServiceAuthMiddleware)
+    app.add_middleware(ServiceAuthMiddleware, service="dns")
 
     # v2: no CORS - the browser reaches engines only through the same-origin nginx gateway.
 

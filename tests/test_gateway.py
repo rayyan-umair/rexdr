@@ -29,7 +29,7 @@ from gateway import api as gateway_api
 from gateway.config import settings
 from gateway.credentials import hash_password, totp_now, verify_password
 from gateway.database import GatewayDatabase
-from gateway.policy import authorize
+from rexdr_core.policy import authorize
 from rexdr_core.security import Role, issue_token
 
 # ============================================================================
@@ -147,7 +147,7 @@ def test_self_assessment_is_not_for_everyone(client):
 
 
 def test_policy_judges_the_path_nginx_routes(client):
-    from gateway.policy import normalise_path
+    from rexdr_core.policy import normalise_path
     assert normalise_path("/api/gateway/auth/../../dns/detections/abc") == "/api/dns/detections/abc"
     assert normalise_path("/api//siem/./chains?x=1") == "/api/siem/chains"
     assert normalise_path("/api/gateway/auth/%2e%2e/%2e%2e/dns/x") == "/api/dns/x"
@@ -165,7 +165,7 @@ def test_policy_judges_the_path_nginx_routes(client):
 
 
 def test_hosted_organisations_reach_only_their_own_data():
-    from gateway.policy import tenant_may_reach
+    from rexdr_core.policy import tenant_may_reach
     assert tenant_may_reach("default", "/api/siem/chains")
     assert not tenant_may_reach("sample", "/api/siem/chains")
     assert not tenant_may_reach("sample", "/api/response/cases")

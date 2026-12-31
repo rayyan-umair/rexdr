@@ -1,9 +1,11 @@
 """
-rexdr - Identity and Access Gateway
-policy.py - Route-level authorization policy for the nginx gateway
+rexdr - Shared Core Library
+policy.py - Route-level authorization policy
 
 Author  : Rayyan Umair
 Date    : 2026-12-08
+Updated : 2026-12-31 - Moved here from the gateway, so the detection engines
+          judge a session by the same rules (ServiceAuthMiddleware).
 Updated : 2026-12-14 - Hosted organisations reach only the services that
           separate organisations' data (tenant_may_reach).
 Updated : 2026-12-14 - The policy judges the path the way nginx routes it
@@ -12,9 +14,9 @@ Updated : 2026-12-14 - The policy judges the path the way nginx routes it
           route and delivered to another service.
 Updated : 2026-12-13 - /api/setup/ is administrator-only.
 Purpose : Decides, for every request nginx forwards, whether the caller's
-          role may use that method on that path. This is what protects the
-          v1 detection engines - which have no authentication of their own -
-          without modifying them. Services that have their own role checks
+          role may use that method on that path. The detection engines
+          apply it again themselves, because three of them listen on the
+          server's own network, past nginx. Services that have their own role checks
           (assurance, vault, response) apply them again: defence in depth.
           Rules are evaluated top to bottom; the first matching rule wins,
           and anything unmatched is denied.

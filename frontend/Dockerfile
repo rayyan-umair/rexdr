@@ -14,7 +14,7 @@
 # Stage 2 : Serve the static build with a minimal Node static server
 # =============================================================================
 
-FROM node:26-alpine AS build
+FROM node:24-alpine AS build
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM node:26-alpine
+FROM node:24-alpine
 
 LABEL maintainer="Rayyan Umair <rayyanxumair@gmail.com>"
 LABEL description="REXDR Frontend"
@@ -34,7 +34,7 @@ WORKDIR /app
 
 # npm is only needed to install the server: without it the image carries far
 # fewer packages to patch
-RUN apk add --no-cache curl \
+RUN apk upgrade --no-cache && apk add --no-cache curl \
     && npm install -g serve@14.2.8 --no-audit --no-fund \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
               /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /root/.npm

@@ -8,14 +8,15 @@
             nginx configuration, with the smoke test, the sample
             organisation and the console end-to-end suite all green.
             CI builds the images and checks the Helm chart.
+  Updated : 2026-12-31 - First installation on a real machine and network.
   Updated : 2026-12-30 - Second review: detection pipelines tested end to end.
   Updated : 2026-12-13 - Release workflow row.
   Updated : 2026-12-14 - Code review: hosted organisations are kept out of the
             single-tenant services; WinRM certificate checking.
   Updated : 2026-12-13 - The setup wizard and the AI client: tests, live
             runs and what remains to verify on real systems.
-  Purpose : An honest account of REXDR v2's test coverage before its first
-            deployment, so nothing below is mistaken for proven.
+  Purpose : An honest account of REXDR v2's test coverage at its
+            release, so nothing below is mistaken for proven.
   Contact : rayyanxumair@gmail.com
   GitHub  : github.com/rayyan-umair/rexdr
 
@@ -24,9 +25,19 @@
 
 # Known limits
 
-v2 was built and tested in an isolated environment. It had Python, Node and nginx, but no Docker daemon or container registry, no Kubernetes, no Windows domain, no cloud accounts and no outside network. This page separates what was actually run from what was only written.
+v2 has run on a real Linux machine and network. It has not yet run against a Windows domain, a Kubernetes cluster in use, or cloud accounts. This page separates what was run from what was only written.
 
 ## Verified
+
+**A real installation (2026-12-31).** Ubuntu 24.04 in VMware, 4 cores and 8 GB of memory, installed from this repository with `scripts/up.sh`:
+
+- All 20 containers built and became healthy, and the acceptance smoke test passed 63 of 63 on the fresh install. After an in-place update it passed 60 of 60.
+- The setup wizard was applied, and the services restarted with the new settings.
+- Device discovery, DNS and network flow recorded the real traffic of the network, including another machine's.
+- The sample organisation filled in, and its pages and reports were checked by hand.
+- It found six defects no isolated test had, all fixed. See [review-log.md](review-log.md).
+
+**CI on every push** builds every image, starts the stack in containers and runs the smoke test, the sample organisation and the browser tests. It also lints the Helm chart and dry-runs an install on a kind cluster.
 
 **Static analysis.** `ruff` was run across every Python file. It found three defects inherited from v1, now fixed and pinned by tests in `test_v1_regressions.py`:
 
@@ -36,7 +47,7 @@ v2 was built and tested in an isolated environment. It had Python, Node and ngin
 
 It also fixed v1 API timestamps that carried no time zone, and moved a blocking file read off the event loop.
 
-**Automated tests (179, `pytest tests`)**, run on Python 3.11 with the exact library versions the images install (`core-shared/constraints.txt`)
+**Automated tests (190, `pytest tests`)**, run on Python 3.11 with the exact library versions the images install (`core-shared/constraints.txt`)
 
 | Area | Covered |
 |---|---|
@@ -86,9 +97,7 @@ All 18 services ran as real processes, with the shipped nginx configuration in f
 
 | Item | Why | How to verify |
 |---|---|---|
-| **Container images** | No Docker daemon or registry here. CI's `stack` job builds every image on each push | `bash scripts/prepare_build.sh && docker compose build` |
-| **The stack in containers** | Ran here as processes, not containers. CI's `stack` job starts it with Compose and runs the smoke test, the seed and the e2e suite | `docker compose up -d && bash scripts/wait_for_stack.sh`, then the commands under *Tests* in the README |
-| **Helm chart** | No `helm` or cluster here. CI's `helm` job lints it, checks the rendered manifests against Kubernetes schemas and dry-runs an install on a kind cluster. The `/config` ConfigMap was added after the last local review, so CI is its first render | `helm lint deploy/helm/rexdr --strict && helm install rexdr deploy/helm/rexdr --dry-run=server` |
+| **Helm chart in use** | CI only lints it and dry-runs an install. The other services cannot reach the capture engines on Kubernetes yet, and the ingress does not route live updates | Needs a Service and addresses for the capture engines, then an install on a test cluster and the smoke test |
 | **Release workflow** | Needs GitHub. Updated on 2026-12-13 to publish the console image, scan before pushing, and create the release page from `CHANGELOG.md`. `scripts/bump_version.py` was run on a copy (28 places changed, tests still pass) | Tag `v2.0.0-rc.1` first, then `bash scripts/verify_release.sh 2.0.0-rc.1 <org>` |
 | **Windows collection, LDAP, AD lockdown and enable** | No domain | The lab in [validation.md](validation.md). Run lockdown, then rollback, against the lab test user. |
 | **Packet capture on a mirror port** | Only loopback traffic was captured here | Run on a host with a SPAN port |
@@ -97,7 +106,6 @@ All 18 services ran as real processes, with the shipped nginx configuration in f
 | **Slack, Teams, email, Jira, ServiceNow** | Outside network blocked | *Administration → Alert channels → Send test* |
 | **OIDC single sign-on** | No identity provider | Register the app with your provider and sign in |
 | **AI providers** | No API key or outside network. Request shapes are pinned by tests; the defaults (`claude-sonnet-5-5`, `gpt-6.2-sol`, `gemini-flash-latest`, `llama-3.3-70b-versatile`) were current on 2026-12-13 | **Setup → AI assistant → Test connection** lists the models the key can use and asks one question |
-| **Setup wizard in containers** | Ran here as a process. In containers, Apply relies on Docker's restart policy to bring each changed service back | Apply once on the lab VM and watch every service return to healthy |
 | **Live emulation tests** | No lab | Build the lab, sign the tests, run one |
 | **Release signing** | The workflow needs GitHub Actions | Push a `v2.0.0` tag, then run `scripts/verify_release.sh 2.0.0` |
 | **PowerShell lab scripts** | No Windows host | Run on the lab domain controller |

@@ -278,46 +278,63 @@ class ServiceAuthMiddleware:
     without a NetworkPolicy - must still be refused. Mounting this on an
     engine makes that true without touching each route.
 
-    Only the liveness probes stay public, because Docker, Kubernetes and the
-    v1 launcher poll them without credentials.
+    A valid session is not enough. The capture engines listen on the server's
+    own network, so anyone who has signed in could copy their session and call
+    them directly. `service` is the engine's name in nginx's /api/<service>/
+    routes: the session is held to the same role and organisation rules there
+    as at the gateway. Without it, only the internal token is accepted.
+
+    Only the liveness probes stay public, because Docker and Kubernetes
+    poll them without credentials.
     """
 
     PUBLIC_PATHS = frozenset({"/health", "/info"})
 
-    def __init__(self, app, public_paths: set[str] | frozenset[str] | None = None) -> None:
+    def __init__(self, app, service: str | None = None,
+                 public_paths: set[str] | frozenset[str] | None = None) -> None:
         self.app = app
+        self.service = service
         self.public = frozenset(public_paths) if public_paths is not None else self.PUBLIC_PATHS
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] not in ("http", "websocket") or scope.get("path") in self.public:
             await self.app(scope, receive, send)
             return
-        if self._authorised(HTTPConnection(scope)):
+        status_code = self._judge(HTTPConnection(scope), scope)
+        if status_code == 200:
             await self.app(scope, receive, send)
             return
         if scope["type"] == "websocket":
-            await send({"type": "websocket.close", "code": 4401})
+            await send({"type": "websocket.close", "code": 4000 + status_code})
             return
-        body = b'{"detail":"Authentication required."}'
-        await send({"type": "http.response.start", "status": 401, "headers": [
+        body = (b'{"detail":"Authentication required."}' if status_code == 401
+                else b'{"detail":"Your role does not permit this action."}')
+        await send({"type": "http.response.start", "status": status_code, "headers": [
             (b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),
             (b"www-authenticate", b"Bearer")]})
         await send({"type": "http.response.body", "body": body})
 
-    @staticmethod
-    def _authorised(conn: HTTPConnection) -> bool:
+    def _judge(self, conn: HTTPConnection, scope) -> int:
+        """200, 401 (not signed in) or 403 (signed in, not allowed)."""
+        from rexdr_core.policy import authorize, tenant_may_reach   # policy imports Role from here
+
         supplied = conn.headers.get(INTERNAL_HEADER, "")
         if supplied and hmac.compare_digest(supplied, internal_token()):
-            return True
+            return 200
         header = conn.headers.get("Authorization", "")
         token = header[7:].strip() if header.lower().startswith("bearer ") else conn.cookies.get(SESSION_COOKIE)
         if not token:
-            return False
+            return 401
         try:
-            verify_token(token)
-            return True
+            principal = verify_token(token)
         except HTTPException:
-            return False
+            return 401
+        prefix = "ws-api" if scope["type"] == "websocket" else "api"
+        path = f"/{prefix}/{self.service}{scope.get('path', '/')}"
+        allowed = (self.service is not None and not principal.must_change_password
+                   and authorize(principal.role, scope.get("method", "GET"), path)
+                   and tenant_may_reach(principal.tenant_id, path))
+        return 200 if allowed else 403
 
 
 # ============================================================================

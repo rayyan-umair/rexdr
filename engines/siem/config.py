@@ -88,8 +88,8 @@ class SiemSettings(BaseEngineSettings):
     # -------------------------------------------------------------------------
 
     replay_path: Path = Field(
-        default=Path("/app/replay/sample_attack_log.json"),
-        description="Path to the sample attack log used for rule testing and demos.",
+        default=Path("/config/replay/sample_attack_log.json"),
+        description="Event log to replay against the Sigma rules when none is named. Files live in config/replay/.",
     )
 
 

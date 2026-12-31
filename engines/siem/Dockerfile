@@ -24,7 +24,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . ./siem
 
-RUN mkdir -p /data /data/archive /config/sigma_rules /app/replay
+RUN mkdir -p /data /data/archive /config/sigma_rules
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
     CMD curl -f http://localhost:8002/health || exit 1

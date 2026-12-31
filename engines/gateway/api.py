@@ -47,7 +47,7 @@ from gateway.credentials import (
     totp_counter, totp_uri, verify_password,
 )
 from gateway.database import GatewayDatabase
-from gateway.policy import authorize, normalise_path, tenant_may_reach
+from rexdr_core.policy import authorize, normalise_path, tenant_may_reach
 from rexdr_core.identity import EngineID
 from rexdr_core.security import (
     DEFAULT_TENANT, ROLE_LABELS, SESSION_COOKIE, Principal, Role, get_principal,

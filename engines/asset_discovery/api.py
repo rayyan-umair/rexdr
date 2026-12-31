@@ -106,7 +106,7 @@ def create_app(db: AssetDiscoveryDatabase) -> FastAPI:
         docs_url    = "/docs",
         redoc_url   = "/redoc",
     )
-    app.add_middleware(ServiceAuthMiddleware)
+    app.add_middleware(ServiceAuthMiddleware, service="asset-discovery")
 
     # v2: no CORS - the browser reaches engines only through the same-origin nginx gateway.
 

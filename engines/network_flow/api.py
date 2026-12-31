@@ -135,7 +135,7 @@ def create_app(db: NetworkFlowDatabase, collector: CollectorState | None = None)
         docs_url    = "/docs",
         redoc_url   = "/redoc",
     )
-    app.add_middleware(ServiceAuthMiddleware)
+    app.add_middleware(ServiceAuthMiddleware, service="network-flow")
 
     # v2: no CORS - the browser reaches engines only through the same-origin nginx gateway.
 
@@ -149,7 +149,7 @@ def create_app(db: NetworkFlowDatabase, collector: CollectorState | None = None)
 
     @app.get("/health", response_model=HealthResponse, tags=["Platform"])
     async def health() -> HealthResponse:
-        """Health check endpoint for Docker and the Tkinter launcher."""
+        """Health check endpoint for Docker."""
         db_healthy = db.is_healthy()
         stats = db.get_stats() if db_healthy else {}
 

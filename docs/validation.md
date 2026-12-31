@@ -90,7 +90,7 @@ Only one run executes at a time by default (`MAX_PARALLEL_RUNS`, 4 at most).
 ## Building the lab
 
 1. Build an isolated network, for example `10.99.0.0/24`, with no route to production and no trust relationship to the production domain.
-2. On the lab domain controller, run `scripts/lab/Setup-RexdrLab.ps1`. It creates an OU, a test user, an SPN service account (for Kerberoasting), the runner's WinRM account, and the auditing REXDR reads. `Remove-RexdrLab.ps1` removes all of these.
+2. On the lab domain controller, run `scripts/lab/Setup-RexdrLab.ps1`. It creates an OU, a test user, an SPN service account (for Kerberoasting), the runner's WinRM account, REXDR's own collection account (`svc-rexdr`), and the auditing REXDR reads. The script has not yet been run on a real domain. `Remove-RexdrLab.ps1` removes all of these.
 3. Start `scripts/lab/sink.py` on the sink host. This is where beacons and transfer tests send their traffic.
 4. Copy `config/validation/lab.yaml.example` to `lab.yaml` and set the addresses.
 5. Put the lab account in `VALIDATION_WINRM_USERNAME` and `VALIDATION_WINRM_PASSWORD`.

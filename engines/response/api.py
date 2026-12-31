@@ -163,7 +163,7 @@ def create_app(db: ResponseDatabase, playbook_engine: PlaybookEngine,
         docs_url    = "/docs",
         redoc_url   = "/redoc",
     )
-    app.add_middleware(ServiceAuthMiddleware)
+    app.add_middleware(ServiceAuthMiddleware, service="response")
 
 
     manager = ConnectionManager()

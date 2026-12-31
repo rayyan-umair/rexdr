@@ -144,7 +144,7 @@ def create_app(
         docs_url    = "/docs",
         redoc_url   = "/redoc",
     )
-    app.add_middleware(ServiceAuthMiddleware)
+    app.add_middleware(ServiceAuthMiddleware, service="siem")
 
     # v2: no CORS - the browser reaches engines only through the same-origin nginx gateway.
 
@@ -160,7 +160,7 @@ def create_app(
 
     @app.get("/health", response_model=HealthResponse, tags=["Platform"])
     async def health() -> HealthResponse:
-        """Health check endpoint for Docker and the Tkinter launcher."""
+        """Health check endpoint for Docker."""
         db_healthy = db.is_healthy()
         stats = db.get_stats() if db_healthy else {}
 
@@ -265,8 +265,7 @@ def create_app(
     @app.post("/replay", response_model=ReplayResponse, tags=["Replay"])
     async def run_replay(path: str | None = None) -> ReplayResponse:
         """
-        Run the replay engine against the sample attack log or a
-        custom path. Used for Sigma rule testing and demonstrations.
+        Run the Sigma rules over an event log in config/replay/. Used for Sigma rule testing and demonstrations.
         Does not affect the live database.
         """
         replay_path = None
@@ -277,6 +276,8 @@ def create_app(
             replay_path = (base / Path(path).name).resolve()
             if replay_path.parent != base or len(replay_path.name) > 200:
                 raise HTTPException(status_code=400, detail="Replay files must live in the replay directory.")
+        if not (replay_path or settings.replay_path).is_file():
+            raise HTTPException(status_code=404, detail="No such event log. Put a JSON array of events in config/replay/.")
         result = replay_engine.run_replay(path=replay_path)
         return ReplayResponse(**result)
 

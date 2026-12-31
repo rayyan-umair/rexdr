@@ -25,10 +25,10 @@ browser ──HTTPS──▶ nginx ──auth_request──▶ gateway /auth/ver
 ```
 
 1. **nginx** terminates TLS, applies rate limits (a stricter one on sign-in), and sends every `/api/*` and `/ws-api/*` request through `auth_request`.
-2. **The gateway** checks the session (`rexdr_session` cookie or `Authorization: Bearer`), then checks the route policy (`engines/gateway/policy.py`). It returns the user, role and tenant to nginx.
-3. **Each service** checks the session again. v2 services enforce role checks route by route. The v1 engines mount `ServiceAuthMiddleware`, which refuses any request without a session or the internal token. Only `/health` and `/info` stay open, for liveness probes. If nginx were bypassed, every service would still refuse unauthenticated calls.
+2. **The gateway** checks the session (`rexdr_session` cookie or `Authorization: Bearer`), then checks the route policy (`core-shared/rexdr_core/policy.py`). It returns the user, role and tenant to nginx.
+3. **Each service** checks the session again. v2 services enforce role checks route by route. The v1 engines mount `ServiceAuthMiddleware`, which accepts the internal token, or a session that the same route policy allows: role, method and organisation. Only `/health` and `/info` stay open, for liveness probes. If nginx were bypassed, every service would still refuse a caller the gateway would have refused.
 
-Engine ports bind to `127.0.0.1` in Compose. Packet-capture engines use host networking. `scripts/harden_host.sh` firewalls their ports so only Docker's bridge networks can reach them.
+Engine ports bind to `127.0.0.1` in Compose. Packet-capture engines use host networking. `scripts/harden_host.sh` firewalls their ports so only Docker's bridge networks can reach them. Run it on any shared network: a session that was signed out is refused by the gateway at once, but by an engine called directly only when it expires.
 
 ## Sessions
 

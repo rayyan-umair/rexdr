@@ -5,6 +5,7 @@
   Author  : Rayyan Umair
   Date    : 2026-12-08
   Purpose : What REXDR v2 is, how it is built, and how to run it.
+  Updated : 2026-12-31 - Status section; new screenshots; case study.
   Updated : 2026-12-30 - One command installs, starts and updates (scripts/up.sh).
   Updated : 2026-12-14 - The REXDR mark at the top (docs/brand).
   Updated : 2026-12-13 - The setup wizard; AI providers; 19 release images.
@@ -28,6 +29,10 @@ Every control in ISO 27001, NIST CSF 2.0 and the other enabled frameworks is tes
 
 The audit stops being a spreadsheet exercise. A readiness percentage, an estimated annual loss for every open gap, and an evidence pack that an auditor can verify without REXDR are all one click away.
 
+### Status
+
+Version 2.0.0 has been installed and tested on Ubuntu 24.04 with real network traffic, and CI builds and tests the whole stack on every push. **Windows event collection, Active Directory reads and account containment have not yet been tested against a real domain**, only with recorded-style data. Try them in a lab before relying on them. [known-limits.md](docs/known-limits.md) lists everything that has and has not been verified.
+
 ---
 
 ## What it does
@@ -36,7 +41,7 @@ The audit stops being a spreadsheet exercise. A readiness percentage, an estimat
 |---|---|
 | **Control assurance** | Six frameworks in one catalog: CSF 2.0 (106), ISO 27001:2022 Annex A (93), an NIST 800-53 core subset, SOC 2 TSC, PCI DSS 4.0 and CIS v8 (licence-gated). Controls are cross-mapped, so one piece of evidence satisfies every control it supports. |
 | **Evidence vault** | Append-only and hash-chained, with Ed25519-signed checkpoints written out as anchor files. *Time Machine* shows the posture as it stood on any past date, with backfilled evidence flagged. |
-| **Automated tests** | 15 built-in checks (patch SLA, MFA coverage, log sources, unknown hosts, privileged changes…). Each detection also gets an auto-generated `VAL-` test. |
+| **Automated tests** | 17 built-in checks (patch SLA, MFA coverage, log sources, unknown hosts, privileged changes…). Each detection also gets an auto-generated `VAL-` test. |
 | **Attestations** | Evidence a machine can't collect: policy reviews, access reviews, training. Each one lapses on its cadence, and a lapsed attestation puts its controls *at risk*. It never leaves them green. |
 | **Exceptions** | An accepted failure shows as *excepted*, with an owner and an expiry no more than twelve months out. It is never quietly counted as passing. |
 | **Risk** | FAIR-style Monte Carlo per risk (PERT magnitudes, Poisson frequency, seeded), plus a joint portfolio simulation so the totals stay honest. |
@@ -48,7 +53,7 @@ The audit stops being a spreadsheet exercise. A readiness percentage, an estimat
 | **Assistant** | Answers questions over your own data through a SQL guard that allows read-only queries only. Every claim must cite evidence, and every interaction is recorded in the vault. |
 | **Setup wizard** | Connect an organisation from the console instead of a config file: network zones, the capture card (with live packet rates, so the mirror port shows itself), Windows servers and the directory, discovery, Entra ID, AWS and Kubernetes, threat feeds, the AI provider, single sign-on, alert channels and the validation lab. Each step is tested live before anything changes, and Apply restarts only the services that read what changed. |
 | **AI** | Anthropic, OpenAI, Google Gemini, Groq, a self-hosted Ollama, or the organisation's own OpenAI-compatible endpoint (Azure OpenAI, LiteLLM, vLLM), optionally through a company proxy. Off by default; everything it writes is a draft for a person. |
-| **Platform** | Single sign-on (OIDC with PKCE), TOTP MFA, six roles, time-boxed external auditor accounts, encrypted alert channels (Slack, Teams, email, Jira, ServiceNow, signed webhooks), a Helm chart, and signed releases. |
+| **Platform** | Single sign-on (OIDC with PKCE), TOTP MFA, six roles, time-boxed external auditor accounts, encrypted alert channels (Slack, Teams, email, Jira, ServiceNow, signed webhooks), an experimental Helm chart, and signed releases. |
 
 ---
 
@@ -126,7 +131,7 @@ Run `bash scripts/up.sh` again to update after a `git pull`: it never replaces a
 
 Open `https://<host>/` and sign in as `admin`. You will be asked to change the password and to enrol an authenticator app before admin rights unlock. Then open **Setup** and work down the steps: fill in each one, press **Test connection**, and **Apply** at the end. Settings already in `.env` show up in the wizard marked *from .env*, so an existing install carries over. Editing `.env` by hand still works; the wizard's saved values win where both are set.
 
-To deploy on Kubernetes, use the Helm chart in `deploy/helm/rexdr`. See [docs/deployment.md](docs/deployment.md).
+For Kubernetes there is an experimental Helm chart in `deploy/helm/rexdr`. See [docs/deployment.md](docs/deployment.md).
 
 ### Tests
 
@@ -174,7 +179,9 @@ A tag `vX.Y.Z` publishes 19 signed, scanned images to `ghcr.io/<owner>/rexdr-*` 
 | [security.md](docs/security.md) | Roles, sessions, SSO, MFA, secrets, hardening |
 | [deployment.md](docs/deployment.md) | Compose, the setup wizard, Helm, upgrade from v1, backups |
 | [api.md](docs/api.md) | Every v2 endpoint by service |
+| [case-study.pdf](docs/case-study.pdf) | Why and how REXDR v2 was built, and what testing found |
 | [known-limits.md](docs/known-limits.md) | What has and has not been exercised end to end |
+| [review-log.md](docs/review-log.md) | What the reviews before 2.0.0 found and fixed |
 
 ---
 
