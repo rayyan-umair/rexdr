@@ -42,10 +42,10 @@ jobs:
                   vulnerability, gateway, vault, assurance, validation, cloud_sources, intel, ai_gateway, integrations,
                   setup, frontend]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f   # v3.12.0
-      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac   # v3.9.1
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9   # v3.7.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069   # v4.4.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab   # v4.1.4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550   # v4.8.0
         with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
       - name: Build
         id: build
@@ -76,7 +76,7 @@ jobs:
           docker push "${{ steps.build.outputs.image }}"
           echo "digest=$(docker inspect --format='{{index .RepoDigests 0}}' "${{ steps.build.outputs.image }}")" >> "$GITHUB_OUTPUT"
       - name: SBOM
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610   # v0.24.0
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56   # v0.24.4
         with: {image: "${{ steps.push.outputs.digest }}", format: cyclonedx-json, output-file: sbom.cdx.json}
       - name: Sign image and attest SBOM
         run: |
@@ -87,7 +87,7 @@ jobs:
     needs: images
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - name: Release notes from CHANGELOG.md
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -107,7 +107,7 @@ jobs:
             echo "bash verify_release.sh $version ${{ github.repository_owner }} ${{ github.event.repository.name }}"
             echo '```'
           } >> notes.md
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65   # v2.6.2
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5   # v3.1.1
         with:
           name: REXDR ${{ github.ref_name }}
           body_path: notes.md
